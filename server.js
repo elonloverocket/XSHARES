@@ -105,7 +105,7 @@ async function ensureSchema() {
     CREATE TABLE IF NOT EXISTS transactions (
       id BIGSERIAL PRIMARY KEY,
       user_id TEXT NOT NULL,
-      person_name TEXT NOT NULL,
+      person_name TEXT NOT NULL DEFAULT 'Client',
       kind TEXT NOT NULL,
       amount NUMERIC(14, 2) NOT NULL,
       status TEXT NOT NULL DEFAULT 'completed',
@@ -123,6 +123,7 @@ async function ensureSchema() {
 
   await pool.query(`
     ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS person_name TEXT NOT NULL DEFAULT 'Client',
       ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed',
       ADD COLUMN IF NOT EXISTS payment_method TEXT,
       ADD COLUMN IF NOT EXISTS payout_method TEXT,
@@ -133,6 +134,21 @@ async function ensureSchema() {
       ADD COLUMN IF NOT EXISTS deposit_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS admin_email_sent BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+  `);
+
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'transactions' AND column_name = 'person'
+      ) THEN
+        UPDATE transactions
+        SET person_name = COALESCE(NULLIF(person_name, 'Client'), person, 'Client')
+        WHERE person IS NOT NULL;
+      END IF;
+    END $$;
   `);
 }
 
@@ -277,7 +293,7 @@ function mapRowToTx(row) {
   return {
     id: String(row.id),
     userId: row.user_id,
-    person: row.person_name,
+    person: row.person_name || "Client",
     kind: row.kind,
     amount: Number(row.amount),
     status: row.status || "completed",
@@ -553,7 +569,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
        RETURNING *`,
       [
         req.user.id,
-        req.user.name,
+        req.user.name || "Client",
         kind,
         numericAmount,
         normalizedStatus,
