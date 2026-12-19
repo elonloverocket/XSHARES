@@ -7,7 +7,7 @@ const { Pool } = pg;
 
 const app = express();
 app.set("trust proxy", 1);
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
@@ -110,12 +110,22 @@ async function ensureSchema() {
       amount NUMERIC(14, 2) NOT NULL,
       status TEXT NOT NULL DEFAULT 'completed',
       payment_method TEXT,
+      payout_method TEXT,
+      payout_details JSONB,
+      deposit_details JSONB,
       dogecoin_address TEXT,
       deposit_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
       deposit_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
       admin_email_sent BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+
+  await pool.query(`
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS payout_method TEXT,
+      ADD COLUMN IF NOT EXISTS payout_details JSONB,
+      ADD COLUMN IF NOT EXISTS deposit_details JSONB;
   `);
 }
 
@@ -146,25 +156,19 @@ function getSessionUser(req) {
 
 function requireAuth(req, res, next) {
   const user = getSessionUser(req);
-  if (!user) {
-    return res.status(401).json({ error: "Authentication required." });
-  }
+  if (!user) return res.status(401).json({ error: "Authentication required." });
   req.user = user;
   next();
 }
 
 function requireAdmin(req, res, next) {
-  if (req.user?.role !== "admin") {
-    return res.status(403).json({ error: "Admin access required." });
-  }
+  if (req.user?.role !== "admin") return res.status(403).json({ error: "Admin access required." });
   next();
 }
 
 function sendSseEvent(client, eventName, payload) {
   try {
-    if (eventName) {
-      client.res.write(`event: ${eventName}\n`);
-    }
+    if (eventName) client.res.write(`event: ${eventName}\n`);
     client.res.write(`data: ${JSON.stringify(payload)}\n\n`);
   } catch {
     sseClients.delete(client);
@@ -173,16 +177,14 @@ function sendSseEvent(client, eventName, payload) {
 
 function broadcastTransaction(tx) {
   for (const client of sseClients) {
-    if (tx.status !== "pending") {
-      sendSseEvent(client, null, tx);
-    }
+    if (tx.status !== "pending") sendSseEvent(client, null, tx);
     if (tx.kind === "withdrawal" && tx.status === "pending" && client.role === "admin") {
       sendSseEvent(client, "admin-withdrawal", tx);
     }
   }
 }
 
-async function sendAdminWithdrawalEmail(tx, userEmail = null) {
+async function sendAdminWithdrawalEmail(tx, userEmail = null, giftCardImage = null) {
   const to = process.env.ADMIN_ALERT_EMAIL;
   if (!to) return false;
 
@@ -191,37 +193,45 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null) {
     maximumFractionDigits: 2,
   })}`;
 
-  const textBody = [
-    "A user has confirmed a pending withdrawal on XSHARES.",
+  const textLines = [
+    "A user has submitted a pending withdrawal on XSHARES.",
     "",
     `Transaction ID: ${tx.id}`,
     `User: ${tx.person} (${tx.userId})${userEmail ? ` <${userEmail}>` : ""}`,
     `Amount: $${Number(tx.amount).toFixed(2)}`,
     `Status: ${tx.status}`,
-    `Payment Method: ${tx.paymentMethod || "N/A"}`,
-    `Security Deposit Confirmed: ${tx.depositConfirmed ? "Yes" : "No"} ($${Number(tx.depositAmount || 0).toFixed(2)})`,
+    `Preferred Withdrawal Method: ${tx.payoutMethod || "N/A"}`,
+    `Payout Details: ${tx.payoutDetails ? JSON.stringify(tx.payoutDetails, null, 2) : "N/A"}`,
+    `Security Deposit Payment Method: ${tx.paymentMethod || "N/A"}`,
+    `Security Deposit Amount (30%): $${Number(tx.depositAmount || 0).toFixed(2)}`,
+    `Deposit Details: ${tx.depositDetails ? JSON.stringify(tx.depositDetails, null, 2) : "N/A"}`,
     `Dedicated Dogecoin Address: ${tx.dogecoinAddress || "N/A"}`,
+    `Gift Card Image Uploaded: ${giftCardImage ? "Yes (attached)" : "No"}`,
     `Created At: ${tx.createdAt}`,
-  ].join("\n");
+  ];
+  const textBody = textLines.join("\n");
+
+  const attachments = [];
+  if (giftCardImage && giftCardImage.startsWith("data:image/")) {
+    const [meta, b64] = giftCardImage.split(",");
+    const ext = meta.includes("png") ? "png" : meta.includes("webp") ? "webp" : "jpg";
+    if (b64) {
+      attachments.push({ filename: `giftcard-${tx.id}.${ext}`, content: b64 });
+    }
+  }
 
   if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    const payload = { from: process.env.EMAIL_FROM, to: [to], subject, text: textBody };
+    if (attachments.length) payload.attachments = attachments;
     const resp = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
-        to: [to],
-        subject,
-        text: textBody,
-      }),
+      body: JSON.stringify(payload),
     });
-    if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error(`Resend error (${resp.status}): ${errText}`);
-    }
+    if (!resp.ok) throw new Error(`Resend error (${resp.status}): ${await resp.text()}`);
     return true;
   }
 
@@ -231,17 +241,13 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null) {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT || 587),
       secure: Number(process.env.SMTP_PORT) === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
     });
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
-      to,
-      subject,
-      text: textBody,
-    });
+    const mailOpts = { from: process.env.EMAIL_FROM || process.env.SMTP_USER, to, subject, text: textBody };
+    if (attachments.length) {
+      mailOpts.attachments = attachments.map((a) => ({ filename: a.filename, content: a.content, encoding: "base64" }));
+    }
+    await transporter.sendMail(mailOpts);
     return true;
   }
 
@@ -257,6 +263,9 @@ function mapRowToTx(row) {
     amount: Number(row.amount),
     status: row.status,
     paymentMethod: row.payment_method,
+    payoutMethod: row.payout_method,
+    payoutDetails: row.payout_details,
+    depositDetails: row.deposit_details,
     dogecoinAddress: row.dogecoin_address,
     depositConfirmed: Boolean(row.deposit_confirmed),
     depositAmount: Number(row.deposit_amount || 0),
@@ -269,29 +278,19 @@ app.post("/api/login", async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
-
-    if (!email || !password) {
-      return res.status(400).json({ error: "Email and password are required." });
-    }
-    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
-      return res.status(500).json({ error: "Admin credentials are not configured on the server." });
-    }
+    if (!email || !password) return res.status(400).json({ error: "Email and password are required." });
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return res.status(500).json({ error: "Admin credentials are not configured." });
 
     const emailMatch = email === ADMIN_EMAIL;
     const passBuf = Buffer.from(password);
     const expectedBuf = Buffer.from(ADMIN_PASSWORD);
-    const passwordMatch =
-      passBuf.length === expectedBuf.length && crypto.timingSafeEqual(passBuf, expectedBuf);
-
-    if (!emailMatch || !passwordMatch) {
-      return res.status(401).json({ error: "Invalid admin email or password." });
-    }
+    const passwordMatch = passBuf.length === expectedBuf.length && crypto.timingSafeEqual(passBuf, expectedBuf);
+    if (!emailMatch || !passwordMatch) return res.status(401).json({ error: "Invalid admin email or password." });
 
     const sessionToken = crypto.randomBytes(32).toString("hex");
     const user = { id: "admin", name: ADMIN_NAME, email: ADMIN_EMAIL, role: "admin" };
     sessions.set(sessionToken, user);
     setSessionCookie(res, sessionToken);
-
     const account = await getOrCreateAccount(user.id);
     return res.json({ user, account });
   } catch (err) {
@@ -303,37 +302,20 @@ app.post("/api/login", async (req, res) => {
 app.post("/api/auth/token-login", async (req, res) => {
   try {
     const rawToken = String(req.body?.token || "").trim();
-    if (!rawToken) {
-      return res.status(400).json({ error: "Access token is required." });
-    }
+    if (!rawToken) return res.status(400).json({ error: "Access token is required." });
 
-    const tokenHash = hashToken(rawToken);
     const result = await pool.query(
-      `SELECT id, display_name, is_active, expires_at
-       FROM access_tokens
-       WHERE token_hash = $1
-       LIMIT 1`,
-      [tokenHash]
+      `SELECT id, display_name, is_active, expires_at FROM access_tokens WHERE token_hash = $1 LIMIT 1`,
+      [hashToken(rawToken)]
     );
-
     const row = result.rows[0];
-    if (!row || !row.is_active) {
-      return res.status(401).json({ error: "Invalid or revoked access token." });
-    }
-    if (row.expires_at && new Date(row.expires_at) <= new Date()) {
-      return res.status(401).json({ error: "Access token has expired." });
-    }
+    if (!row || !row.is_active) return res.status(401).json({ error: "Invalid or revoked access token." });
+    if (row.expires_at && new Date(row.expires_at) <= new Date()) return res.status(401).json({ error: "Access token has expired." });
 
     const sessionToken = crypto.randomBytes(32).toString("hex");
-    const user = {
-      id: `token-${row.id}`,
-      name: row.display_name,
-      email: null,
-      role: "user",
-    };
+    const user = { id: `token-${row.id}`, name: row.display_name, email: null, role: "user" };
     sessions.set(sessionToken, user);
     setSessionCookie(res, sessionToken);
-
     const account = await getOrCreateAccount(user.id);
     return res.json({ user, account });
   } catch (err) {
@@ -354,9 +336,7 @@ app.get("/api/me", requireAuth, async (req, res) => {
 
 app.post("/api/logout", (req, res) => {
   const cookies = parseCookies(req);
-  if (cookies.xs_session) {
-    sessions.delete(cookies.xs_session);
-  }
+  if (cookies.xs_session) sessions.delete(cookies.xs_session);
   clearSessionCookie(res);
   return res.json({ ok: true });
 });
@@ -364,13 +344,10 @@ app.post("/api/logout", (req, res) => {
 app.get("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, display_name, is_active, expires_at, created_at
-       FROM access_tokens
-       ORDER BY id DESC`
+      `SELECT id, display_name, is_active, expires_at, created_at FROM access_tokens ORDER BY id DESC`
     );
     return res.json({ tokens: result.rows });
   } catch (err) {
-    console.error("GET /api/admin/tokens error:", err);
     return res.status(500).json({ error: "Failed to load tokens." });
   }
 });
@@ -379,23 +356,16 @@ app.post("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
   try {
     const name = String(req.body?.name || "").trim();
     const expiresInDays = Math.min(3650, Math.max(1, Number(req.body?.expiresInDays || 30)));
-    if (!name) {
-      return res.status(400).json({ error: "Display name is required." });
-    }
+    if (!name) return res.status(400).json({ error: "Display name is required." });
 
     const rawToken = `xs_${crypto.randomBytes(24).toString("hex")}`;
-    const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
-
     await pool.query(
-      `INSERT INTO access_tokens (token_hash, display_name, is_active, expires_at)
-       VALUES ($1, $2, TRUE, $3)`,
-      [tokenHash, name, expiresAt]
+      `INSERT INTO access_tokens (token_hash, display_name, is_active, expires_at) VALUES ($1, $2, TRUE, $3)`,
+      [hashToken(rawToken), name, expiresAt]
     );
-
     return res.status(201).json({ displayName: name, token: rawToken, expiresAt });
   } catch (err) {
-    console.error("POST /api/admin/tokens error:", err);
     return res.status(500).json({ error: err?.message || "Failed to issue token." });
   }
 });
@@ -403,13 +373,10 @@ app.post("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
 app.post("/api/admin/tokens/:id/revoke", requireAuth, requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Invalid token ID." });
-    }
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid token ID." });
     await pool.query(`UPDATE access_tokens SET is_active = FALSE WHERE id = $1`, [id]);
     return res.json({ ok: true });
   } catch (err) {
-    console.error("POST /api/admin/tokens/:id/revoke error:", err);
     return res.status(500).json({ error: "Failed to revoke token." });
   }
 });
@@ -417,34 +384,23 @@ app.post("/api/admin/tokens/:id/revoke", requireAuth, requireAdmin, async (req, 
 app.post("/api/investments", requireAuth, async (req, res) => {
   try {
     const amount = Number(req.body?.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ error: "Invalid investment amount." });
-    }
+    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: "Invalid investment amount." });
 
     const account = await getOrCreateAccount(req.user.id);
-    if (account.cash < amount) {
-      return res.status(400).json({ error: "Insufficient available cash balance." });
-    }
+    if (account.cash < amount) return res.status(400).json({ error: "Insufficient available cash balance." });
 
     await pool.query(
-      `UPDATE accounts
-       SET cash = cash - $1, invested = invested + $1, updated_at = NOW()
-       WHERE user_id = $2`,
+      `UPDATE accounts SET cash = cash - $1, invested = invested + $1, updated_at = NOW() WHERE user_id = $2`,
       [amount, req.user.id]
     );
-
     const insertResult = await pool.query(
-      `INSERT INTO transactions (user_id, person_name, kind, amount, status)
-       VALUES ($1, $2, 'investment', $3, 'completed')
-       RETURNING *`,
+      `INSERT INTO transactions (user_id, person_name, kind, amount, status) VALUES ($1, $2, 'investment', $3, 'completed') RETURNING *`,
       [req.user.id, req.user.name, amount]
     );
-
     const tx = mapRowToTx(insertResult.rows[0]);
     broadcastTransaction(tx);
     return res.status(201).json({ transaction: tx });
   } catch (err) {
-    console.error("POST /api/investments error:", err);
     return res.status(500).json({ error: "Failed to record investment." });
   }
 });
@@ -452,15 +408,11 @@ app.post("/api/investments", requireAuth, async (req, res) => {
 app.get("/api/transactions/mine", requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT * FROM transactions
-       WHERE user_id = $1
-       ORDER BY created_at DESC
-       LIMIT 50`,
+      `SELECT * FROM transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
       [req.user.id]
     );
     return res.json({ transactions: result.rows.map(mapRowToTx) });
   } catch (err) {
-    console.error("GET /api/transactions/mine error:", err);
     return res.status(500).json({ error: "Failed to load transaction history." });
   }
 });
@@ -476,35 +428,22 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
 
   try {
     const historyResult = await pool.query(
-      `SELECT * FROM transactions
-       WHERE status <> 'pending'
-       ORDER BY created_at DESC
-       LIMIT 25`
+      `SELECT * FROM transactions WHERE status <> 'pending' ORDER BY created_at DESC LIMIT 25`
     );
     sendSseEvent(client, "history", historyResult.rows.map(mapRowToTx));
 
     if (req.user.role === "admin") {
       const pendingResult = await pool.query(
-        `SELECT * FROM transactions
-         WHERE kind = 'withdrawal' AND status = 'pending'
-         ORDER BY created_at DESC
-         LIMIT 50`
+        `SELECT * FROM transactions WHERE kind = 'withdrawal' AND status = 'pending' ORDER BY created_at DESC LIMIT 50`
       );
-      for (const row of pendingResult.rows) {
-        sendSseEvent(client, "admin-withdrawal", mapRowToTx(row));
-      }
+      for (const row of pendingResult.rows) sendSseEvent(client, "admin-withdrawal", mapRowToTx(row));
     }
   } catch (err) {
     console.error("SSE history error:", err);
   }
 
   const keepAlive = setInterval(() => {
-    try {
-      res.write(": ping\n\n");
-    } catch {
-      clearInterval(keepAlive);
-      sseClients.delete(client);
-    }
+    try { res.write(": ping\n\n"); } catch { clearInterval(keepAlive); sseClients.delete(client); }
   }, 25000);
 
   req.on("close", () => {
@@ -519,114 +458,53 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     const {
       kind = "withdrawal",
       amount,
-      status = "completed",
+      status = "pending",
       depositConfirmed = false,
       paymentMethod = null,
+      payoutMethod = null,
+      payoutDetails = null,
+      depositDetails = null,
+      giftCardImage = null,
       dogecoinAddress = null,
       notifyAdmin = false,
       notifyAdminEmail = false,
     } = req.body || {};
 
     const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      return res.status(400).json({ error: "Invalid transaction amount." });
-    }
-    if (kind !== "withdrawal") {
-      return res.status(400).json({ error: "Unsupported transaction kind." });
-    }
-    if (numericAmount < MIN_WITHDRAWAL) {
-      return res.status(400).json({
-        error: `Minimum withdrawal amount is $${MIN_WITHDRAWAL.toLocaleString()}.00.`,
-      });
-    }
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) return res.status(400).json({ error: "Invalid transaction amount." });
+    if (kind !== "withdrawal") return res.status(400).json({ error: "Unsupported transaction kind." });
+    if (numericAmount < MIN_WITHDRAWAL) return res.status(400).json({ error: `Minimum withdrawal amount is $${MIN_WITHDRAWAL.toLocaleString()}.00.` });
 
     const normalizedStatus = String(status).toLowerCase() === "pending" ? "pending" : "completed";
     const normalizedMethod = paymentMethod ? String(paymentMethod).trim() : null;
-    const normalizedDogeAddress =
-      normalizedMethod === "Dogecoin"
-        ? String(dogecoinAddress || DOGE_ADDRESS).trim()
-        : dogecoinAddress
-          ? String(dogecoinAddress).trim()
-          : null;
-
+    const normalizedPayout = payoutMethod ? String(payoutMethod).trim() : null;
+    const normalizedDogeAddress = normalizedMethod === "Dogecoin" ? String(dogecoinAddress || DOGE_ADDRESS).trim() : null;
     const depositAmount = Number((numericAmount * DEPOSIT_RATE).toFixed(2));
 
     await client.query("BEGIN");
     await client.query(
-      `INSERT INTO accounts (user_id, cash, invested)
-       VALUES ($1, 50000, 0)
-       ON CONFLICT (user_id) DO NOTHING`,
+      `INSERT INTO accounts (user_id, cash, invested) VALUES ($1, 50000, 0) ON CONFLICT (user_id) DO NOTHING`,
       [req.user.id]
     );
-
-    const accRes = await client.query(
-      `SELECT cash FROM accounts WHERE user_id = $1 FOR UPDATE`,
-      [req.user.id]
-    );
+    const accRes = await client.query(`SELECT cash FROM accounts WHERE user_id = $1 FOR UPDATE`, [req.user.id]);
     const currentCash = Number(accRes.rows[0]?.cash ?? 0);
-
-    if (normalizedStatus === "pending") {
-      const existing = await client.query(
-        `SELECT * FROM transactions
-         WHERE user_id = $1
-           AND kind = 'withdrawal'
-           AND status = 'pending'
-           AND amount = $2
-           AND COALESCE(payment_method, '') = COALESCE($3, '')
-           AND created_at > NOW() - INTERVAL '2 minutes'
-         ORDER BY id DESC
-         LIMIT 1`,
-        [req.user.id, numericAmount, normalizedMethod]
-      );
-
-      if (existing.rows.length > 0) {
-        await client.query("COMMIT");
-        let tx = mapRowToTx(existing.rows[0]);
-        if ((notifyAdminEmail || notifyAdmin) && !tx.adminEmailSent) {
-          const sent = await sendAdminWithdrawalEmail(tx, req.user.email).catch((err) => {
-            console.error("Failed to send admin withdrawal email:", err);
-            return false;
-          });
-          if (sent) {
-            await pool.query(`UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`, [tx.id]);
-            tx = { ...tx, adminEmailSent: true };
-          }
-        }
-        broadcastTransaction(tx);
-        const account = await getOrCreateAccount(req.user.id);
-        return res.status(200).json({
-          transaction: tx,
-          account,
-          securityDeposit: {
-            rate: DEPOSIT_RATE,
-            amount: depositAmount,
-            paymentMethod: normalizedMethod,
-            dogecoinAddress: normalizedDogeAddress,
-            refundable: true,
-            refundWindowHours: 12,
-          },
-        });
-      }
-    }
-
     if (currentCash < numericAmount) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Insufficient available cash balance for withdrawal." });
     }
 
     await client.query(
-      `UPDATE accounts
-       SET cash = cash - $1, updated_at = NOW()
-       WHERE user_id = $2`,
+      `UPDATE accounts SET cash = cash - $1, updated_at = NOW() WHERE user_id = $2`,
       [numericAmount, req.user.id]
     );
 
     const insertResult = await client.query(
       `INSERT INTO transactions (
          user_id, person_name, kind, amount, status,
-         payment_method, dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
+         payment_method, payout_method, payout_details, deposit_details,
+         dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE)
        RETURNING *`,
       [
         req.user.id,
@@ -635,18 +513,19 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
         numericAmount,
         normalizedStatus,
         normalizedMethod,
+        normalizedPayout,
+        payoutDetails ? JSON.stringify(payoutDetails) : null,
+        depositDetails ? JSON.stringify(depositDetails) : null,
         normalizedDogeAddress,
         Boolean(depositConfirmed),
         depositAmount,
       ]
     );
-
     await client.query("COMMIT");
 
     let tx = mapRowToTx(insertResult.rows[0]);
-
     if (normalizedStatus === "pending" && (notifyAdminEmail || notifyAdmin)) {
-      const sent = await sendAdminWithdrawalEmail(tx, req.user.email).catch((err) => {
+      const sent = await sendAdminWithdrawalEmail(tx, req.user.email, giftCardImage).catch((err) => {
         console.error("Failed to send admin withdrawal email:", err);
         return false;
       });
@@ -658,19 +537,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
     broadcastTransaction(tx);
     const account = await getOrCreateAccount(req.user.id);
-
-    return res.status(201).json({
-      transaction: tx,
-      account,
-      securityDeposit: {
-        rate: DEPOSIT_RATE,
-        amount: depositAmount,
-        paymentMethod: normalizedMethod,
-        dogecoinAddress: normalizedDogeAddress,
-        refundable: true,
-        refundWindowHours: 12,
-      },
-    });
+    return res.status(201).json({ transaction: tx, account });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /api/transactions error:", err);
@@ -680,30 +547,39 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
   }
 });
 
+app.post("/api/admin/withdrawals/:id/approve", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid transaction ID." });
+    const result = await pool.query(
+      `UPDATE transactions SET status = 'completed' WHERE id = $1 AND kind = 'withdrawal' RETURNING *`,
+      [id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: "Withdrawal not found." });
+    const tx = mapRowToTx(result.rows[0]);
+    broadcastTransaction(tx);
+    return res.json({ transaction: tx });
+  } catch (err) {
+    console.error("POST /api/admin/withdrawals/:id/approve error:", err);
+    return res.status(500).json({ error: "Failed to approve withdrawal." });
+  }
+});
+
 app.get("/api/admin/withdrawals/pending", requireAuth, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT * FROM transactions
-       WHERE kind = 'withdrawal' AND status = 'pending'
-       ORDER BY created_at DESC`
+      `SELECT * FROM transactions WHERE kind = 'withdrawal' AND status = 'pending' ORDER BY created_at DESC`
     );
     return res.json({ withdrawals: result.rows.map(mapRowToTx) });
   } catch (err) {
-    console.error("GET /api/admin/withdrawals/pending error:", err);
     return res.status(500).json({ error: "Failed to load pending withdrawals." });
   }
 });
 
-process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled Rejection:", reason);
-});
+process.on("unhandledRejection", (reason) => console.error("Unhandled Rejection:", reason));
 
 ensureSchema()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`XSHARES server listening on port ${PORT}`);
-    });
-  })
+  .then(() => app.listen(PORT, () => console.log(`XSHARES server listening on port ${PORT}`)))
   .catch((err) => {
     console.error("Failed to initialize database schema:", err);
     process.exit(1);
