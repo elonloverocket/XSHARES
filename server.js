@@ -449,6 +449,22 @@ app.post("/api/investments", requireAuth, async (req, res) => {
   }
 });
 
+app.get("/api/transactions/mine", requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT * FROM transactions
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 50`,
+      [req.user.id]
+    );
+    return res.json({ transactions: result.rows.map(mapRowToTx) });
+  } catch (err) {
+    console.error("GET /api/transactions/mine error:", err);
+    return res.status(500).json({ error: "Failed to load transaction history." });
+  }
+});
+
 app.get("/api/transactions/stream", requireAuth, async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -498,6 +514,7 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
 });
 
 app.post("/api/transactions", requireAuth, async (req, res) => {
+  const client = await pool.connect();
   try {
     const {
       kind = "withdrawal",
@@ -534,8 +551,22 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
     const depositAmount = Number((numericAmount * DEPOSIT_RATE).toFixed(2));
 
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO accounts (user_id, cash, invested)
+       VALUES ($1, 50000, 0)
+       ON CONFLICT (user_id) DO NOTHING`,
+      [req.user.id]
+    );
+
+    const accRes = await client.query(
+      `SELECT cash FROM accounts WHERE user_id = $1 FOR UPDATE`,
+      [req.user.id]
+    );
+    const currentCash = Number(accRes.rows[0]?.cash ?? 0);
+
     if (normalizedStatus === "pending") {
-      const existing = await pool.query(
+      const existing = await client.query(
         `SELECT * FROM transactions
          WHERE user_id = $1
            AND kind = 'withdrawal'
@@ -549,6 +580,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       );
 
       if (existing.rows.length > 0) {
+        await client.query("COMMIT");
         let tx = mapRowToTx(existing.rows[0]);
         if ((notifyAdminEmail || notifyAdmin) && !tx.adminEmailSent) {
           const sent = await sendAdminWithdrawalEmail(tx, req.user.email).catch((err) => {
@@ -561,8 +593,10 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
           }
         }
         broadcastTransaction(tx);
+        const account = await getOrCreateAccount(req.user.id);
         return res.status(200).json({
           transaction: tx,
+          account,
           securityDeposit: {
             rate: DEPOSIT_RATE,
             amount: depositAmount,
@@ -575,7 +609,19 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       }
     }
 
-    const insertResult = await pool.query(
+    if (currentCash < numericAmount) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Insufficient available cash balance for withdrawal." });
+    }
+
+    await client.query(
+      `UPDATE accounts
+       SET cash = cash - $1, updated_at = NOW()
+       WHERE user_id = $2`,
+      [numericAmount, req.user.id]
+    );
+
+    const insertResult = await client.query(
       `INSERT INTO transactions (
          user_id, person_name, kind, amount, status,
          payment_method, dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
@@ -595,6 +641,8 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       ]
     );
 
+    await client.query("COMMIT");
+
     let tx = mapRowToTx(insertResult.rows[0]);
 
     if (normalizedStatus === "pending" && (notifyAdminEmail || notifyAdmin)) {
@@ -609,9 +657,11 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     }
 
     broadcastTransaction(tx);
+    const account = await getOrCreateAccount(req.user.id);
 
     return res.status(201).json({
       transaction: tx,
+      account,
       securityDeposit: {
         rate: DEPOSIT_RATE,
         amount: depositAmount,
@@ -622,8 +672,11 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       },
     });
   } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error("POST /api/transactions error:", err);
     return res.status(500).json({ error: "Failed to record transaction." });
+  } finally {
+    client.release();
   }
 });
 
