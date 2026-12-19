@@ -18,6 +18,7 @@ const DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const ADMIN_NAME = process.env.ADMIN_NAME || "Administrator";
+const DEFAULT_ADMIN_ALERT_EMAIL = "Kristianp12598@gmail.com";
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -244,53 +245,119 @@ function broadcastTransaction(tx) {
   }
 }
 
-function safeJsonString(value) {
+function normalizeDetailsObject(value) {
   if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return { manualInput: trimmed };
+    }
+  }
+  if (typeof value === "object" && Object.keys(value).length === 0) return null;
+  return value;
+}
+
+function safeJsonString(value) {
+  const normalized = normalizeDetailsObject(value);
+  if (normalized === null || normalized === undefined) return null;
   try {
-    return JSON.stringify(value);
+    return JSON.stringify(normalized);
   } catch {
     return null;
   }
 }
 
-async function sendAdminWithdrawalEmail(tx, userEmail = null, giftCardImage = null) {
-  const to = process.env.ADMIN_ALERT_EMAIL;
-  if (!to) return false;
+function formatDetailsForEmail(details) {
+  const obj = normalizeDetailsObject(details);
+  if (!obj) return "None provided";
+  if (typeof obj !== "object") return String(obj);
+  const lines = Object.entries(obj)
+    .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+    .map(([k, v]) => `  - ${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+  return lines.length ? lines.join("\n") : "None provided";
+}
+
+function extractImageAttachment(imageData, txId) {
+  if (typeof imageData !== "string") return null;
+  const trimmed = imageData.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const b64 = match[2].replace(/\s+/g, "");
+  if (!b64 || b64.length > 14_000_000) return null;
+  const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+  return { filename: `security-deposit-proof-${txId}.${ext}`, content: b64, mime };
+}
+
+function pickUploadedImage(body) {
+  const candidates = [
+    body?.giftCardImage,
+    body?.depositImage,
+    body?.receiptImage,
+    body?.proofImage,
+    body?.image,
+    body?.depositDetails?.image,
+    body?.depositDetails?.giftCardImage,
+    body?.depositDetails?.photo,
+  ];
+  for (const item of candidates) {
+    if (typeof item === "string" && item.trim().startsWith("data:image/")) {
+      return item.trim();
+    }
+  }
+  return null;
+}
+
+async function sendAdminWithdrawalEmail(tx, userEmail = null, uploadedImage = null) {
+  const to = (process.env.ADMIN_ALERT_EMAIL || DEFAULT_ADMIN_ALERT_EMAIL).trim();
+  if (!to) {
+    console.warn("ADMIN_ALERT_EMAIL is not set; skipping withdrawal alert email.");
+    return { sent: false, reason: "ADMIN_ALERT_EMAIL not configured" };
+  }
 
   const subject = `[XSHARES] Pending Withdrawal Alert — $${Number(tx.amount).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
+  const attachment = extractImageAttachment(uploadedImage, tx.id);
+
   const textBody = [
     "A user has submitted a pending withdrawal on XSHARES.",
     "",
     `Transaction ID: ${tx.id}`,
     `User: ${tx.person} (${tx.userId})${userEmail ? ` <${userEmail}>` : ""}`,
-    `Amount: $${Number(tx.amount).toFixed(2)}`,
+    `Withdrawal Amount: $${Number(tx.amount).toFixed(2)}`,
     `Status: ${tx.status}`,
-    `Preferred Withdrawal Method: ${tx.payoutMethod || "N/A"}`,
-    `Payout Details: ${tx.payoutDetails ? JSON.stringify(tx.payoutDetails, null, 2) : "N/A"}`,
-    `Security Deposit Payment Method: ${tx.paymentMethod || "N/A"}`,
-    `Security Deposit Amount (30%): $${Number(tx.depositAmount || 0).toFixed(2)}`,
-    `Deposit Details: ${tx.depositDetails ? JSON.stringify(tx.depositDetails, null, 2) : "N/A"}`,
-    `Dedicated Dogecoin Address: ${tx.dogecoinAddress || "N/A"}`,
-    `Gift Card Image Uploaded: ${giftCardImage ? "Yes (attached)" : "No"}`,
     `Created At: ${tx.createdAt}`,
+    "",
+    "--- PAYOUT DETAILS ---",
+    `Preferred Withdrawal Method: ${tx.payoutMethod || "N/A"}`,
+    formatDetailsForEmail(tx.payoutDetails),
+    "",
+    "--- SECURITY DEPOSIT (30%) ---",
+    `Deposit Amount (30%): $${Number(tx.depositAmount || 0).toFixed(2)}`,
+    `Preferred Payment Method for Security Deposit: ${tx.paymentMethod || "N/A"}`,
+    `Manual Deposit Details:\n${formatDetailsForEmail(tx.depositDetails)}`,
+    `Dedicated Dogecoin Address: ${tx.dogecoinAddress || "N/A"}`,
+    `Uploaded Photo Proof: ${
+      attachment
+        ? `Attached (${attachment.filename})`
+        : uploadedImage
+          ? "Provided, but invalid or too large to attach"
+          : "No photo uploaded"
+    }`,
   ].join("\n");
-
-  const attachments = [];
-  if (typeof giftCardImage === "string" && giftCardImage.startsWith("data:image/")) {
-    const [meta, b64] = giftCardImage.split(",");
-    const ext = meta.includes("png") ? "png" : meta.includes("webp") ? "webp" : "jpg";
-    if (b64 && b64.length < 8_000_000) {
-      attachments.push({ filename: `giftcard-${tx.id}.${ext}`, content: b64 });
-    }
-  }
 
   if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
     const payload = { from: process.env.EMAIL_FROM, to: [to], subject, text: textBody };
-    if (attachments.length) payload.attachments = attachments;
+    if (attachment) {
+      payload.attachments = [{ filename: attachment.filename, content: attachment.content }];
+    }
     const resp = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -299,8 +366,11 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null, giftCardImage = nu
       },
       body: JSON.stringify(payload),
     });
-    if (!resp.ok) throw new Error(`Resend error (${resp.status}): ${await resp.text()}`);
-    return true;
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Resend error (${resp.status}): ${errText}`);
+    }
+    return { sent: true, provider: "resend", to, attachedImage: Boolean(attachment) };
   }
 
   if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
@@ -311,19 +381,23 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null, giftCardImage = nu
       secure: Number(process.env.SMTP_PORT) === 465,
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
     });
-    const mailOpts = { from: process.env.EMAIL_FROM || process.env.SMTP_USER, to, subject, text: textBody };
-    if (attachments.length) {
-      mailOpts.attachments = attachments.map((a) => ({
-        filename: a.filename,
-        content: a.content,
-        encoding: "base64",
-      }));
+    const mailOpts = {
+      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+      to,
+      subject,
+      text: textBody,
+    };
+    if (attachment) {
+      mailOpts.attachments = [
+        { filename: attachment.filename, content: attachment.content, encoding: "base64" },
+      ];
     }
     await transporter.sendMail(mailOpts);
-    return true;
+    return { sent: true, provider: "smtp", to, attachedImage: Boolean(attachment) };
   }
 
-  return false;
+  console.warn("No email provider configured (set RESEND_API_KEY+EMAIL_FROM or SMTP_*).");
+  return { sent: false, reason: "No email provider configured" };
 }
 
 function mapRowToTx(row) {
@@ -554,6 +628,7 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
 app.post("/api/transactions", requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
+    const body = req.body || {};
     const {
       kind = "withdrawal",
       amount,
@@ -563,11 +638,10 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       payoutMethod = null,
       payoutDetails = null,
       depositDetails = null,
-      giftCardImage = null,
       dogecoinAddress = null,
-      notifyAdmin = false,
-      notifyAdminEmail = false,
-    } = req.body || {};
+    } = body;
+
+    const uploadedImage = pickUploadedImage(body);
 
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -662,22 +736,24 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     await client.query("COMMIT");
 
     let tx = mapRowToTx(insertResult.rows[0]);
+    let emailStatus = { sent: false, reason: "Not a pending withdrawal" };
 
-    if (normalizedStatus === "pending" && (notifyAdminEmail || notifyAdmin)) {
-      sendAdminWithdrawalEmail(tx, req.user.email, giftCardImage)
-        .then(async (sent) => {
-          if (sent) {
-            await pool.query(`UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`, [tx.id]).catch(() => {});
-          }
-        })
-        .catch((err) => {
-          console.error("Failed to send admin withdrawal email:", err);
-        });
+    if (normalizedStatus === "pending") {
+      try {
+        emailStatus = await sendAdminWithdrawalEmail(tx, req.user.email, uploadedImage);
+        if (emailStatus.sent) {
+          await pool.query(`UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`, [tx.id]).catch(() => {});
+          tx.adminEmailSent = true;
+        }
+      } catch (err) {
+        console.error("Failed to send admin withdrawal email:", err);
+        emailStatus = { sent: false, reason: err?.message || "Email send failed" };
+      }
     }
 
     broadcastTransaction(tx);
     const account = await getOrCreateAccount(req.user.id);
-    return res.status(201).json({ transaction: tx, account });
+    return res.status(201).json({ transaction: tx, account, emailStatus });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /api/transactions error:", err);
