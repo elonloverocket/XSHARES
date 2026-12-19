@@ -333,7 +333,7 @@
     }
     .modal-card {
       width: 100%;
-      max-width: 460px;
+      max-width: 480px;
       background: var(--panel);
       border: 1px solid #3c4b63;
       border-radius: 14px;
@@ -356,13 +356,27 @@
       font-size: 13px;
       word-break: break-all;
       color: var(--text);
+      user-select: all;
     }
     .modal-footer {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 12px;
-      margin-top: 16px;
+      margin-top: 18px;
+    }
+    .done-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      max-width: 240px;
+      text-align: right;
+    }
+    .done-note {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--pending);
     }
   </style>
 </head>
@@ -504,6 +518,7 @@
           </div>
           <span id="privateHistoryCount" class="badge">0</span>
         </div>
+        <p id="privateHistoryNotice" class="muted hidden" style="margin:10px 0 0;color:var(--pending);font-weight:600"></p>
         <div id="privateHistoryList" class="tx-list" style="margin-top:12px"></div>
       </div>
 
@@ -594,11 +609,14 @@
           <span id="dogeAddressText" class="address-text">DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad</span>
           <button id="copyDogeBtn" type="button" class="secondary" style="padding:8px 12px;font-size:13px">Copy</button>
         </div>
-        <p class="muted" style="margin:6px 0 10px">Only send Dogecoin assets to this address</p>
-        <div id="dogeModalAmount" class="muted" style="color:var(--pending);font-weight:600"></div>
+        <p class="muted" style="margin:6px 0 10px;color:var(--pending);font-weight:600">Only send Dogecoin assets to this address</p>
+        <div id="dogeModalAmount" class="muted"></div>
         <div class="modal-footer">
           <button id="cancelDogeModalBtn" type="button" class="btn-red">Cancel</button>
-          <button id="doneDogeModalBtn" type="button" class="btn-green">Done</button>
+          <div class="done-col">
+            <button id="doneDogeModalBtn" type="button" class="btn-green">Done</button>
+            <div class="done-note">Only click this button after completing your payment to avoid losing your shares</div>
+          </div>
         </div>
       </div>
     </div>
@@ -607,11 +625,14 @@
   <script>
     const MIN_WITHDRAWAL = 1000;
     const DEPOSIT_RATE = 0.3;
+    const DEDICATED_DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
+    const DONE_REVIEW_MESSAGE = "Withdrawal requests are typically reviewed and approved within 5–10 minutes once the security fee has been confirmed.";
 
     const authCard = document.getElementById("authCard");
     const portalCard = document.getElementById("portalCard");
     const portfolioOverviewSection = document.getElementById("portfolioOverviewSection");
     const privateHistorySection = document.getElementById("privateHistorySection");
+    const privateHistoryNotice = document.getElementById("privateHistoryNotice");
     const adminWithdrawalsSection = document.getElementById("adminWithdrawalsSection");
     const adminTokenCard = document.getElementById("adminTokenCard");
     const tslaChartCard = document.getElementById("tslaChartCard");
@@ -633,6 +654,7 @@
 
     let eventSource = null;
     let currentUser = null;
+    let currentAccount = null;
     let pendingWithdrawalAmount = null;
     let modalWithdrawalAmount = null;
     let selectedPaymentMethod = "Dogecoin";
@@ -643,18 +665,33 @@
     const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+    dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
+
+    function updateBalanceDisplay() {
+      if (!currentAccount) return;
+      document.getElementById("statTotal").textContent = `$${fmt(currentAccount.total)}`;
+      document.getElementById("statCash").textContent = `$${fmt(currentAccount.cash)}`;
+      document.getElementById("statInvested").textContent = `$${fmt(currentAccount.invested)}`;
+    }
+
+    function deductLocalBalance(amount) {
+      if (!currentAccount) return;
+      const amt = Number(amount || 0);
+      currentAccount.total = Math.max(0, Number(currentAccount.total || 0) - amt);
+      currentAccount.cash = Math.max(0, Number(currentAccount.cash || 0) - amt);
+      updateBalanceDisplay();
+    }
+
     function closeDogeModal() {
       dogeModal.classList.add("hidden");
       modalWithdrawalAmount = null;
     }
 
     function openDogeModal(amount) {
-      if (!currentUser || portalCard.classList.contains("hidden")) {
-        closeDogeModal();
-        return;
-      }
       modalWithdrawalAmount = amount;
-      dogeModalAmount.textContent = `Withdrawal amount to confirm: $${fmt(amount)} (Pending upon Done)`;
+      dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
+      const deposit = Number((Number(amount || 0) * DEPOSIT_RATE).toFixed(2));
+      dogeModalAmount.textContent = `Withdrawal: $${fmt(amount)} · Refundable Security Deposit (30%): $${fmt(deposit)}`;
       dogeModal.classList.remove("hidden");
     }
 
@@ -778,9 +815,8 @@
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (!d?.account) return;
-          document.getElementById("statTotal").textContent = `$${fmt(d.account.total)}`;
-          document.getElementById("statCash").textContent = `$${fmt(d.account.cash)}`;
-          document.getElementById("statInvested").textContent = `$${fmt(d.account.invested)}`;
+          currentAccount = d.account;
+          updateBalanceDisplay();
         })
         .catch(() => {});
     }
@@ -825,6 +861,7 @@
       closeDogeModal();
       if (!data?.user) {
         currentUser = null;
+        currentAccount = null;
         portalCard.classList.add("hidden");
         authCard.classList.remove("hidden");
         tslaChartCard.classList.remove("hidden");
@@ -832,15 +869,14 @@
       }
 
       currentUser = data.user;
+      currentAccount = data.account || null;
       authCard.classList.add("hidden");
       tslaChartCard.classList.add("hidden");
       portalCard.classList.remove("hidden");
       welcomeHeading.textContent = `Welcome, ${data.user.name}`;
-      if (data.account) {
-        document.getElementById("statTotal").textContent = `$${fmt(data.account.total)}`;
-        document.getElementById("statCash").textContent = `$${fmt(data.account.cash)}`;
-        document.getElementById("statInvested").textContent = `$${fmt(data.account.invested)}`;
-        document.getElementById("holdingsBody").innerHTML = (data.account.holdings || []).map((h) => `
+      if (currentAccount) {
+        updateBalanceDisplay();
+        document.getElementById("holdingsBody").innerHTML = (currentAccount.holdings || []).map((h) => `
           <tr>
             <td><strong>${esc(h.ticker)}</strong> · ${esc(h.name)}</td>
             <td>${esc(h.asset_type)}</td>
@@ -906,7 +942,7 @@
     });
 
     copyDogeBtn.addEventListener("click", async () => {
-      const address = dogeAddressText.textContent.trim();
+      const address = DEDICATED_DOGE_ADDRESS;
       try {
         await navigator.clipboard.writeText(address);
       } catch {
@@ -923,40 +959,20 @@
 
     cancelDogeModalBtn.addEventListener("click", () => {
       closeDogeModal();
-      if (!portalCard.classList.contains("hidden")) {
-        portfolioOverviewSection.scrollIntoView({ behavior: "smooth", block: "start" });
-        setActionMsg("Returned to portfolio overview.", true);
-      }
+      portfolioOverviewSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActionMsg("Withdrawal cancelled. Returned to portfolio overview.", false);
     });
 
     doneDogeModalBtn.addEventListener("click", async () => {
       const amount = Number(modalWithdrawalAmount || 0);
-      closeDogeModal();
-
-      if (!currentUser || portalCard.classList.contains("hidden")) {
-        authCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!amount) {
+        closeDogeModal();
         return;
       }
 
-      const entryId = `pending-wd-${Date.now()}`;
-      const pendingEntry = {
-        id: entryId,
-        kind: "withdrawal",
-        person: currentUser?.name || "Client",
-        label: "Withdrawal Request",
-        amount,
-        status: "Pending",
-        paymentMethod: selectedPaymentMethod,
-        dogecoinAddress: dogeAddressText.textContent.trim(),
-        notifyAdminEmail: true,
-        createdAt: new Date().toISOString()
-      };
-
-      upsertPrivateHistory(pendingEntry);
-      upsertAdminAlert(pendingEntry);
-
+      doneDogeModalBtn.disabled = true;
       try {
-        await fetch("/api/transactions", {
+        const res = await fetch("/api/transactions", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
@@ -966,19 +982,46 @@
             status: "pending",
             depositConfirmed: true,
             paymentMethod: selectedPaymentMethod,
-            dogecoinAddress: dogeAddressText.textContent.trim(),
+            dogecoinAddress: DEDICATED_DOGE_ADDRESS,
             notifyAdmin: true,
             notifyAdminEmail: true
           })
         });
-      } catch {}
+        const data = await res.json().catch(() => ({}));
 
-      privateHistorySection.scrollIntoView({ behavior: "smooth", block: "start" });
-      setActionMsg(
-        `Withdrawal of $${fmt(amount)} is now Pending in your Private Transaction History. Admin has been notified via email and portfolio overview.`,
-        true
-      );
-      refreshBalances();
+        const txId = data.transaction?.id || data.id || `pending-wd-${Date.now()}`;
+        const pendingEntry = {
+          id: txId,
+          kind: "withdrawal",
+          person: currentUser?.name || "Client",
+          label: "Withdrawal Request",
+          amount,
+          status: "Pending",
+          paymentMethod: selectedPaymentMethod,
+          dogecoinAddress: DEDICATED_DOGE_ADDRESS,
+          notifyAdminEmail: true,
+          createdAt: new Date().toISOString()
+        };
+
+        deductLocalBalance(amount);
+        upsertPrivateHistory(pendingEntry);
+        upsertAdminAlert(pendingEntry);
+
+        document.getElementById("withdrawAmount").value = "";
+        hideDepositBox();
+        closeDogeModal();
+
+        privateHistoryNotice.textContent = DONE_REVIEW_MESSAGE;
+        privateHistoryNotice.classList.remove("hidden");
+        setActionMsg(DONE_REVIEW_MESSAGE, true);
+        privateHistorySection.scrollIntoView({ behavior: "smooth", block: "start" });
+
+        if (res.ok) refreshBalances();
+      } catch {
+        setActionMsg("Could not submit withdrawal right now. Please try again.", false);
+      } finally {
+        doneDogeModalBtn.disabled = false;
+      }
     });
 
     dogeModal.addEventListener("click", (e) => {
@@ -1012,14 +1055,24 @@
         return false;
       }
 
+      const txId = data.transaction?.id || data.id || `pending-wd-${Date.now()}`;
+      const entry = {
+        id: txId,
+        kind: "withdrawal",
+        person: currentUser?.name || "Client",
+        label: "Withdrawal Request",
+        amount,
+        status: "Pending",
+        paymentMethod,
+        createdAt: new Date().toISOString()
+      };
+      deductLocalBalance(amount);
+      upsertPrivateHistory(entry);
+      upsertAdminAlert(entry);
+
       document.getElementById("withdrawAmount").value = "";
       hideDepositBox();
-      const dep = data.securityDeposit;
-      setActionMsg(
-        dep
-          ? `Withdrawal submitted. Refundable security deposit: $${fmt(dep.amount)} via ${dep.paymentMethod} (not charged from balance).`
-          : "Withdrawal submitted."
-      );
+      setActionMsg(DONE_REVIEW_MESSAGE, true);
       refreshBalances();
       return true;
     }
@@ -1041,13 +1094,22 @@
       setActionMsg("Please select your preferred payment method and confirm the refundable security deposit. Once your withdrawal has been successfully processed, the security deposit will be refunded and added to your Xshares total balance within 12 hours, subject to the stated refund terms.", true);
     });
 
-    document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
-      if (!pendingWithdrawalAmount || !currentUser || portalCard.classList.contains("hidden")) return;
+    const confirmWithdrawBtn = document.getElementById("confirmWithdrawBtn");
+    confirmWithdrawBtn.addEventListener("click", async () => {
+      if (!pendingWithdrawalAmount) return;
       const amount = pendingWithdrawalAmount;
       const method = selectedPaymentMethod;
-      const ok = await submitWithdrawal(amount, true, method);
-      if (ok && method === "Dogecoin") {
+
+      if (method === "Dogecoin") {
         openDogeModal(amount);
+        return;
+      }
+
+      confirmWithdrawBtn.disabled = true;
+      try {
+        await submitWithdrawal(amount, true, method);
+      } finally {
+        confirmWithdrawBtn.disabled = false;
       }
     });
 
