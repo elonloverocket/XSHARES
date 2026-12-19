@@ -108,6 +108,7 @@ async function ensureSchema() {
       person_name TEXT NOT NULL DEFAULT 'Client',
       kind TEXT NOT NULL,
       amount NUMERIC(14, 2) NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'completed',
       payment_method TEXT,
       payout_method TEXT,
@@ -124,6 +125,9 @@ async function ensureSchema() {
   await pool.query(`
     ALTER TABLE transactions
       ADD COLUMN IF NOT EXISTS person_name TEXT NOT NULL DEFAULT 'Client',
+      ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'withdrawal',
+      ADD COLUMN IF NOT EXISTS amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '',
       ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed',
       ADD COLUMN IF NOT EXISTS payment_method TEXT,
       ADD COLUMN IF NOT EXISTS payout_method TEXT,
@@ -139,6 +143,15 @@ async function ensureSchema() {
   await pool.query(`
     DO $$
     BEGIN
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'transactions' AND column_name = 'description'
+      ) THEN
+        ALTER TABLE transactions ALTER COLUMN description DROP NOT NULL;
+        ALTER TABLE transactions ALTER COLUMN description SET DEFAULT '';
+      END IF;
+
       IF EXISTS (
         SELECT 1
         FROM information_schema.columns
@@ -296,6 +309,7 @@ function mapRowToTx(row) {
     person: row.person_name || "Client",
     kind: row.kind,
     amount: Number(row.amount),
+    description: row.description || "",
     status: row.status || "completed",
     paymentMethod: row.payment_method || null,
     payoutMethod: row.payout_method || null,
@@ -440,7 +454,9 @@ app.post("/api/investments", requireAuth, async (req, res) => {
       [amount, req.user.id]
     );
     const insertResult = await pool.query(
-      `INSERT INTO transactions (user_id, person_name, kind, amount, status) VALUES ($1, $2, 'investment', $3, 'completed') RETURNING *`,
+      `INSERT INTO transactions (user_id, person_name, kind, amount, description, status)
+       VALUES ($1, $2, 'investment', $3, 'Portfolio investment', 'completed')
+       RETURNING *`,
       [req.user.id, req.user.name, amount]
     );
     const tx = mapRowToTx(insertResult.rows[0]);
@@ -538,6 +554,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     const normalizedDogeAddress =
       normalizedMethod === "Dogecoin" ? String(dogecoinAddress || DOGE_ADDRESS).trim() : null;
     const depositAmount = Number((numericAmount * DEPOSIT_RATE).toFixed(2));
+    const description = `Withdrawal via ${normalizedPayout || "portal"} (30% deposit: $${depositAmount.toFixed(2)})`;
 
     const payoutJson = safeJsonString(payoutDetails);
     const depositJson = safeJsonString(depositDetails);
@@ -561,17 +578,18 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
     const insertResult = await client.query(
       `INSERT INTO transactions (
-         user_id, person_name, kind, amount, status,
+         user_id, person_name, kind, amount, description, status,
          payment_method, payout_method, payout_details, deposit_details,
          dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11, $12, FALSE)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, FALSE)
        RETURNING *`,
       [
         req.user.id,
         req.user.name || "Client",
         kind,
         numericAmount,
+        description,
         normalizedStatus,
         normalizedMethod,
         normalizedPayout,
