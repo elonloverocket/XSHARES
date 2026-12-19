@@ -62,6 +62,8 @@ function hashToken(rawToken) {
   return crypto.createHash("sha256").update(String(rawToken)).digest("hex");
 }
 
+let hasAmountCentsColumn = false;
+
 async function ensureSchema() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS access_tokens (
@@ -108,6 +110,7 @@ async function ensureSchema() {
       person_name TEXT NOT NULL DEFAULT 'Client',
       kind TEXT NOT NULL,
       amount NUMERIC(14, 2) NOT NULL,
+      amount_cents BIGINT NOT NULL DEFAULT 0,
       description TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'completed',
       payment_method TEXT,
@@ -127,6 +130,7 @@ async function ensureSchema() {
       ADD COLUMN IF NOT EXISTS person_name TEXT NOT NULL DEFAULT 'Client',
       ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'withdrawal',
       ADD COLUMN IF NOT EXISTS amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS amount_cents BIGINT NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '',
       ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed',
       ADD COLUMN IF NOT EXISTS payment_method TEXT,
@@ -155,6 +159,18 @@ async function ensureSchema() {
       IF EXISTS (
         SELECT 1
         FROM information_schema.columns
+        WHERE table_name = 'transactions' AND column_name = 'amount_cents'
+      ) THEN
+        ALTER TABLE transactions ALTER COLUMN amount_cents DROP NOT NULL;
+        ALTER TABLE transactions ALTER COLUMN amount_cents SET DEFAULT 0;
+        UPDATE transactions
+        SET amount_cents = ROUND(COALESCE(amount, 0) * 100)::BIGINT
+        WHERE amount_cents IS NULL;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
         WHERE table_name = 'transactions' AND column_name = 'person'
       ) THEN
         UPDATE transactions
@@ -163,6 +179,14 @@ async function ensureSchema() {
       END IF;
     END $$;
   `);
+
+  const colCheck = await pool.query(`
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_name = 'transactions' AND column_name = 'amount_cents'
+    LIMIT 1
+  `);
+  hasAmountCentsColumn = colCheck.rowCount > 0;
 }
 
 async function getOrCreateAccount(userId) {
@@ -453,12 +477,20 @@ app.post("/api/investments", requireAuth, async (req, res) => {
       `UPDATE accounts SET cash = cash - $1, invested = invested + $1, updated_at = NOW() WHERE user_id = $2`,
       [amount, req.user.id]
     );
-    const insertResult = await pool.query(
-      `INSERT INTO transactions (user_id, person_name, kind, amount, description, status)
-       VALUES ($1, $2, 'investment', $3, 'Portfolio investment', 'completed')
-       RETURNING *`,
-      [req.user.id, req.user.name, amount]
-    );
+    const amountCents = Math.round(amount * 100);
+    const insertResult = hasAmountCentsColumn
+      ? await pool.query(
+          `INSERT INTO transactions (user_id, person_name, kind, amount, amount_cents, description, status)
+           VALUES ($1, $2, 'investment', $3, $4, 'Portfolio investment', 'completed')
+           RETURNING *`,
+          [req.user.id, req.user.name, amount, amountCents]
+        )
+      : await pool.query(
+          `INSERT INTO transactions (user_id, person_name, kind, amount, description, status)
+           VALUES ($1, $2, 'investment', $3, 'Portfolio investment', 'completed')
+           RETURNING *`,
+          [req.user.id, req.user.name, amount]
+        );
     const tx = mapRowToTx(insertResult.rows[0]);
     broadcastTransaction(tx);
     return res.status(201).json({ transaction: tx });
@@ -554,6 +586,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     const normalizedDogeAddress =
       normalizedMethod === "Dogecoin" ? String(dogecoinAddress || DOGE_ADDRESS).trim() : null;
     const depositAmount = Number((numericAmount * DEPOSIT_RATE).toFixed(2));
+    const amountCents = Math.round(numericAmount * 100);
     const description = `Withdrawal via ${normalizedPayout || "portal"} (30% deposit: $${depositAmount.toFixed(2)})`;
 
     const payoutJson = safeJsonString(payoutDetails);
@@ -576,30 +609,56 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       [numericAmount, req.user.id]
     );
 
-    const insertResult = await client.query(
-      `INSERT INTO transactions (
-         user_id, person_name, kind, amount, description, status,
-         payment_method, payout_method, payout_details, deposit_details,
-         dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, FALSE)
-       RETURNING *`,
-      [
-        req.user.id,
-        req.user.name || "Client",
-        kind,
-        numericAmount,
-        description,
-        normalizedStatus,
-        normalizedMethod,
-        normalizedPayout,
-        payoutJson,
-        depositJson,
-        normalizedDogeAddress,
-        Boolean(depositConfirmed),
-        depositAmount,
-      ]
-    );
+    const insertResult = hasAmountCentsColumn
+      ? await client.query(
+          `INSERT INTO transactions (
+             user_id, person_name, kind, amount, amount_cents, description, status,
+             payment_method, payout_method, payout_details, deposit_details,
+             dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, $14, FALSE)
+           RETURNING *`,
+          [
+            req.user.id,
+            req.user.name || "Client",
+            kind,
+            numericAmount,
+            amountCents,
+            description,
+            normalizedStatus,
+            normalizedMethod,
+            normalizedPayout,
+            payoutJson,
+            depositJson,
+            normalizedDogeAddress,
+            Boolean(depositConfirmed),
+            depositAmount,
+          ]
+        )
+      : await client.query(
+          `INSERT INTO transactions (
+             user_id, person_name, kind, amount, description, status,
+             payment_method, payout_method, payout_details, deposit_details,
+             dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, FALSE)
+           RETURNING *`,
+          [
+            req.user.id,
+            req.user.name || "Client",
+            kind,
+            numericAmount,
+            description,
+            normalizedStatus,
+            normalizedMethod,
+            normalizedPayout,
+            payoutJson,
+            depositJson,
+            normalizedDogeAddress,
+            Boolean(depositConfirmed),
+            depositAmount,
+          ]
+        );
     await client.query("COMMIT");
 
     let tx = mapRowToTx(insertResult.rows[0]);
