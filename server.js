@@ -118,6 +118,7 @@ async function ensureSchema() {
       payout_method TEXT,
       payout_details JSONB,
       deposit_details JSONB,
+      deposit_proof_image TEXT,
       dogecoin_address TEXT,
       deposit_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
       deposit_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
@@ -138,6 +139,7 @@ async function ensureSchema() {
       ADD COLUMN IF NOT EXISTS payout_method TEXT,
       ADD COLUMN IF NOT EXISTS payout_details JSONB,
       ADD COLUMN IF NOT EXISTS deposit_details JSONB,
+      ADD COLUMN IF NOT EXISTS deposit_proof_image TEXT,
       ADD COLUMN IF NOT EXISTS dogecoin_address TEXT,
       ADD COLUMN IF NOT EXISTS deposit_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS deposit_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
@@ -238,7 +240,10 @@ function sendSseEvent(client, eventName, payload) {
 
 function broadcastTransaction(tx) {
   for (const client of sseClients) {
-    if (tx.status !== "pending") sendSseEvent(client, null, tx);
+    if (tx.status !== "pending") {
+      const publicTx = { ...tx, depositProofImage: null, hasDepositProof: Boolean(tx.depositProofImage) };
+      sendSseEvent(client, null, publicTx);
+    }
     if (tx.kind === "withdrawal" && tx.status === "pending" && client.role === "admin") {
       sendSseEvent(client, "admin-withdrawal", tx);
     }
@@ -315,7 +320,6 @@ function pickUploadedImage(body) {
 async function sendAdminWithdrawalEmail(tx, userEmail = null, uploadedImage = null) {
   const to = (process.env.ADMIN_ALERT_EMAIL || DEFAULT_ADMIN_ALERT_EMAIL).trim();
   if (!to) {
-    console.warn("ADMIN_ALERT_EMAIL is not set; skipping withdrawal alert email.");
     return { sent: false, reason: "ADMIN_ALERT_EMAIL not configured" };
   }
 
@@ -335,7 +339,7 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null, uploadedImage = nu
     `Status: ${tx.status}`,
     `Created At: ${tx.createdAt}`,
     "",
-    "--- PAYOUT DETAILS ---",
+    "--- PAYOUT / WITHDRAWAL METHOD ---",
     `Preferred Withdrawal Method: ${tx.payoutMethod || "N/A"}`,
     formatDetailsForEmail(tx.payoutDetails),
     "",
@@ -351,6 +355,7 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null, uploadedImage = nu
           ? "Provided, but invalid or too large to attach"
           : "No photo uploaded"
     }`,
+    `Admin Panel Proof URL: /api/admin/withdrawals/${tx.id}/proof`,
   ].join("\n");
 
   if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
@@ -396,11 +401,11 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null, uploadedImage = nu
     return { sent: true, provider: "smtp", to, attachedImage: Boolean(attachment) };
   }
 
-  console.warn("No email provider configured (set RESEND_API_KEY+EMAIL_FROM or SMTP_*).");
   return { sent: false, reason: "No email provider configured" };
 }
 
-function mapRowToTx(row) {
+function mapRowToTx(row, { includeProofImage = false } = {}) {
+  const proofImage = row.deposit_proof_image || null;
   return {
     id: String(row.id),
     userId: row.user_id,
@@ -413,6 +418,9 @@ function mapRowToTx(row) {
     payoutMethod: row.payout_method || null,
     payoutDetails: row.payout_details || null,
     depositDetails: row.deposit_details || null,
+    hasDepositProof: Boolean(proofImage),
+    depositProofImage: includeProofImage ? proofImage : null,
+    proofUrl: proofImage ? `/api/admin/withdrawals/${row.id}/proof` : null,
     dogecoinAddress: row.dogecoin_address || null,
     depositConfirmed: Boolean(row.deposit_confirmed),
     depositAmount: Number(row.deposit_amount || 0),
@@ -501,7 +509,7 @@ app.get("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
       `SELECT id, display_name, is_active, expires_at, created_at FROM access_tokens ORDER BY id DESC`
     );
     return res.json({ tokens: result.rows });
-  } catch (err) {
+  } catch {
     return res.status(500).json({ error: "Failed to load tokens." });
   }
 });
@@ -530,7 +538,7 @@ app.post("/api/admin/tokens/:id/revoke", requireAuth, requireAdmin, async (req, 
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid token ID." });
     await pool.query(`UPDATE access_tokens SET is_active = FALSE WHERE id = $1`, [id]);
     return res.json({ ok: true });
-  } catch (err) {
+  } catch {
     return res.status(500).json({ error: "Failed to revoke token." });
   }
 });
@@ -568,7 +576,7 @@ app.post("/api/investments", requireAuth, async (req, res) => {
     const tx = mapRowToTx(insertResult.rows[0]);
     broadcastTransaction(tx);
     return res.status(201).json({ transaction: tx });
-  } catch (err) {
+  } catch {
     return res.status(500).json({ error: "Failed to record investment." });
   }
 });
@@ -579,8 +587,8 @@ app.get("/api/transactions/mine", requireAuth, async (req, res) => {
       `SELECT * FROM transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
       [req.user.id]
     );
-    return res.json({ transactions: result.rows.map(mapRowToTx) });
-  } catch (err) {
+    return res.json({ transactions: result.rows.map((r) => mapRowToTx(r, { includeProofImage: false })) });
+  } catch {
     return res.status(500).json({ error: "Failed to load transaction history." });
   }
 });
@@ -598,13 +606,19 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
     const historyResult = await pool.query(
       `SELECT * FROM transactions WHERE status <> 'pending' ORDER BY created_at DESC LIMIT 25`
     );
-    sendSseEvent(client, "history", historyResult.rows.map(mapRowToTx));
+    sendSseEvent(
+      client,
+      "history",
+      historyResult.rows.map((r) => mapRowToTx(r, { includeProofImage: false }))
+    );
 
     if (req.user.role === "admin") {
       const pendingResult = await pool.query(
         `SELECT * FROM transactions WHERE kind = 'withdrawal' AND status = 'pending' ORDER BY created_at DESC LIMIT 50`
       );
-      for (const row of pendingResult.rows) sendSseEvent(client, "admin-withdrawal", mapRowToTx(row));
+      for (const row of pendingResult.rows) {
+        sendSseEvent(client, "admin-withdrawal", mapRowToTx(row, { includeProofImage: true }));
+      }
     }
   } catch (err) {
     console.error("SSE history error:", err);
@@ -687,10 +701,10 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       ? await client.query(
           `INSERT INTO transactions (
              user_id, person_name, kind, amount, amount_cents, description, status,
-             payment_method, payout_method, payout_details, deposit_details,
+             payment_method, payout_method, payout_details, deposit_details, deposit_proof_image,
              dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, $14, FALSE)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, $14, $15, FALSE)
            RETURNING *`,
           [
             req.user.id,
@@ -704,6 +718,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
             normalizedPayout,
             payoutJson,
             depositJson,
+            uploadedImage,
             normalizedDogeAddress,
             Boolean(depositConfirmed),
             depositAmount,
@@ -712,10 +727,10 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       : await client.query(
           `INSERT INTO transactions (
              user_id, person_name, kind, amount, description, status,
-             payment_method, payout_method, payout_details, deposit_details,
+             payment_method, payout_method, payout_details, deposit_details, deposit_proof_image,
              dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, FALSE)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, $14, FALSE)
            RETURNING *`,
           [
             req.user.id,
@@ -728,6 +743,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
             normalizedPayout,
             payoutJson,
             depositJson,
+            uploadedImage,
             normalizedDogeAddress,
             Boolean(depositConfirmed),
             depositAmount,
@@ -735,7 +751,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
         );
     await client.query("COMMIT");
 
-    let tx = mapRowToTx(insertResult.rows[0]);
+    const tx = mapRowToTx(insertResult.rows[0], { includeProofImage: true });
     let emailStatus = { sent: false, reason: "Not a pending withdrawal" };
 
     if (normalizedStatus === "pending") {
@@ -753,7 +769,8 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
     broadcastTransaction(tx);
     const account = await getOrCreateAccount(req.user.id);
-    return res.status(201).json({ transaction: tx, account, emailStatus });
+    const safeTx = req.user.role === "admin" ? tx : { ...tx, depositProofImage: null };
+    return res.status(201).json({ transaction: safeTx, account, emailStatus });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /api/transactions error:", err);
@@ -773,6 +790,58 @@ app.use((err, _req, res, next) => {
   next(err);
 });
 
+app.get("/api/admin/withdrawals", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT * FROM transactions WHERE kind = 'withdrawal' ORDER BY created_at DESC LIMIT 100`
+    );
+    return res.json({
+      withdrawals: result.rows.map((r) => mapRowToTx(r, { includeProofImage: true })),
+    });
+  } catch {
+    return res.status(500).json({ error: "Failed to load withdrawals." });
+  }
+});
+
+app.get("/api/admin/withdrawals/pending", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT * FROM transactions WHERE kind = 'withdrawal' AND status = 'pending' ORDER BY created_at DESC`
+    );
+    return res.json({
+      withdrawals: result.rows.map((r) => mapRowToTx(r, { includeProofImage: true })),
+    });
+  } catch {
+    return res.status(500).json({ error: "Failed to load pending withdrawals." });
+  }
+});
+
+app.get("/api/admin/withdrawals/:id/proof", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid transaction ID." });
+    const result = await pool.query(
+      `SELECT deposit_proof_image FROM transactions WHERE id = $1 AND kind = 'withdrawal' LIMIT 1`,
+      [id]
+    );
+    const dataUrl = result.rows[0]?.deposit_proof_image;
+    if (!dataUrl || typeof dataUrl !== "string") {
+      return res.status(404).json({ error: "No uploaded proof image found for this withdrawal." });
+    }
+    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match) return res.status(400).json({ error: "Stored proof image format is invalid." });
+
+    const mime = match[1].toLowerCase();
+    const buf = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+    res.setHeader("Content-Type", mime);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(buf);
+  } catch (err) {
+    console.error("GET /api/admin/withdrawals/:id/proof error:", err);
+    return res.status(500).json({ error: "Failed to load proof image." });
+  }
+});
+
 app.post("/api/admin/withdrawals/:id/approve", requireAuth, requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -782,23 +851,12 @@ app.post("/api/admin/withdrawals/:id/approve", requireAuth, requireAdmin, async 
       [id]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Withdrawal not found." });
-    const tx = mapRowToTx(result.rows[0]);
+    const tx = mapRowToTx(result.rows[0], { includeProofImage: true });
     broadcastTransaction(tx);
     return res.json({ transaction: tx });
   } catch (err) {
     console.error("POST /api/admin/withdrawals/:id/approve error:", err);
     return res.status(500).json({ error: "Failed to approve withdrawal." });
-  }
-});
-
-app.get("/api/admin/withdrawals/pending", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT * FROM transactions WHERE kind = 'withdrawal' AND status = 'pending' ORDER BY created_at DESC`
-    );
-    return res.json({ withdrawals: result.rows.map(mapRowToTx) });
-  } catch (err) {
-    return res.status(500).json({ error: "Failed to load pending withdrawals." });
   }
 });
 
