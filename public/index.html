@@ -1401,25 +1401,40 @@
 
     dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
 
+    function parseCleanAmount(val) {
+      if (val === null || val === undefined) return 0;
+      const num = parseFloat(String(val).replace(/[^0-9.-]/g, ""));
+      return Number.isFinite(num) ? num : 0;
+    }
+
     function isHiddenWithdrawalEntry(item) {
       const person = String(item?.person || "").toLowerCase().trim();
       const label = String(item?.label || "").toLowerCase().trim();
-      const amount = Number(item?.amount ?? 0);
-      const kind = String(item?.kind || "").toLowerCase();
+      const amount = parseCleanAmount(item?.amount);
+      const kind = String(item?.kind || item?.type || "").toLowerCase().trim();
       const isWithdrawal = kind === "withdrawal" || kind === "cashout" || label.includes("withdrawal");
 
       if (!isWithdrawal) return false;
-      if (person === "client" && amount === 0) return true;
+      if (person === "client" && amount <= 0) return true;
       if ((person === "client" || person === "taiwo hassan") && amount === 1000) return true;
       return false;
     }
 
     function isHiddenInvestmentEntry(item) {
-      const person = String(item?.person || "").toLowerCase().trim();
-      const amount = Number(item?.amount ?? 0);
-      const kind = String(item?.kind || "").toLowerCase();
-      if (kind !== "investment") return false;
-      if (person === "client" && amount === 0) return true;
+      if (!item) return true;
+      const person = String(item?.person || item?.name || item?.user || "Client").toLowerCase().trim();
+      const label = String(item?.label || "").toLowerCase().trim();
+      const kind = String(item?.kind || item?.type || "").toLowerCase().trim();
+      const amount = parseCleanAmount(item?.amount);
+
+      const isInvestment =
+        kind === "investment" ||
+        kind === "invest" ||
+        kind === "invested" ||
+        label.includes("invest");
+
+      if (!isInvestment) return false;
+      if (amount <= 0) return true;
       if (person.includes("garry b") && amount === 500) return true;
       return false;
     }
@@ -1745,7 +1760,10 @@
         .filter((x) => x.kind === "withdrawal" || x.kind === "cashout")
         .filter((x) => !isHiddenWithdrawalEntry(x));
       const rawInvestments = feedItems
-        .filter((x) => x.kind === "investment")
+        .filter((x) => {
+          const k = String(x?.kind || x?.type || "").toLowerCase().trim();
+          return k === "investment" || k === "invest" || k === "invested";
+        })
         .filter((x) => !isHiddenInvestmentEntry(x));
 
       const withdrawals = dedupeByPerson(rawWithdrawals, 10);
