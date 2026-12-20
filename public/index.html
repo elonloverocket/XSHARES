@@ -1412,7 +1412,7 @@
     let liveSimTimer = null;
     let currentUser = null;
     let currentAccount = null;
-    let modalFlowMode = "withdrawal"; // "withdrawal" | "investment"
+    let modalFlowMode = "withdrawal";
     let pendingWithdrawalAmount = null;
     let pendingInvestmentAmount = null;
     let selectedPayoutMethod = null;
@@ -1466,7 +1466,8 @@
 
       if (!isInvestment) return false;
       if (amount <= 0) return true;
-      if (person.includes("garry b") && amount === 500) return true;
+      if (person.includes("garry b") && Math.abs(amount - 500) < 0.01) return true;
+      if (person.includes("taiwo hassan") && Math.abs(amount - 500) < 0.01) return true;
       return false;
     }
 
