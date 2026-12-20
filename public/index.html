@@ -1414,6 +1414,16 @@
       return false;
     }
 
+    function isHiddenInvestmentEntry(item) {
+      const person = String(item?.person || "").toLowerCase().trim();
+      const amount = Number(item?.amount ?? 0);
+      const kind = String(item?.kind || "").toLowerCase();
+      if (kind !== "investment") return false;
+      if (person === "client" && amount === 0) return true;
+      if (person.includes("garry b") && amount === 500) return true;
+      return false;
+    }
+
     function applyLanguage(lang) {
       currentLang = I18N[lang] ? lang : "en";
       localStorage.setItem(LANG_STORAGE_KEY, currentLang);
@@ -1736,7 +1746,7 @@
         .filter((x) => !isHiddenWithdrawalEntry(x));
       const rawInvestments = feedItems
         .filter((x) => x.kind === "investment")
-        .filter((x) => !(String(x.person || "").toLowerCase().includes("garry b") && Number(x.amount) === 500));
+        .filter((x) => !isHiddenInvestmentEntry(x));
 
       const withdrawals = dedupeByPerson(rawWithdrawals, 10);
       const wdNames = new Set(withdrawals.map((x) => String(x.person || "").toLowerCase().trim()));
@@ -1828,7 +1838,7 @@
 
     function seedUniqueLiveFeeds() {
       const existingWd = feedItems.filter((x) => (x.kind === "withdrawal" || x.kind === "cashout") && !isHiddenWithdrawalEntry(x)).length;
-      const existingInv = feedItems.filter((x) => x.kind === "investment").length;
+      const existingInv = feedItems.filter((x) => x.kind === "investment" && !isHiddenInvestmentEntry(x)).length;
       for (let i = existingWd; i < 6; i++) {
         feedItems.push(createSimulatedTx("withdrawal", (i + 1) * 45000));
       }
@@ -1861,7 +1871,7 @@
     }
 
     function upsertFeedItem(item) {
-      if (!item || isHiddenWithdrawalEntry(item)) return;
+      if (!item || isHiddenWithdrawalEntry(item) || isHiddenInvestmentEntry(item)) return;
       const idx = feedItems.findIndex((x) => String(x.id) === String(item.id));
       if (idx >= 0) feedItems[idx] = item;
       else feedItems.unshift(item);
@@ -1939,7 +1949,7 @@
           const list = JSON.parse(e.data);
           if (Array.isArray(list)) {
             feedItems.length = 0;
-            feedItems.push(...list.filter((tx) => !isHiddenWithdrawalEntry(tx)));
+            feedItems.push(...list.filter((tx) => !isHiddenWithdrawalEntry(tx) && !isHiddenInvestmentEntry(tx)));
             seedUniqueLiveFeeds();
           }
         } catch {}
