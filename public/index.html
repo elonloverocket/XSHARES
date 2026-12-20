@@ -230,7 +230,7 @@
       left: 16px;
       right: 16px;
       display: flex;
-      justify-content: space-between;
+      justify-content: flex-start;
       align-items: center;
       pointer-events: none;
       font-family: ui-monospace, SFMono-Regular, monospace;
@@ -244,30 +244,6 @@
       padding: 5px 10px;
       border-radius: 999px;
       backdrop-filter: blur(6px);
-    }
-    .hud-btn {
-      pointer-events: auto;
-      background: rgba(9, 12, 16, 0.78);
-      color: #f3f6fa;
-      border: 1px solid rgba(88, 166, 255, 0.5);
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .hud-btn:hover {
-      background: rgba(88, 166, 255, 0.22);
-    }
-    .road-stage.paused .tesla-wrap,
-    .road-stage.paused .roadster-shadow,
-    .road-stage.paused .ground-mist,
-    .road-stage.paused .thruster-jet,
-    .road-stage.paused .thruster-jet.rear,
-    .road-stage.paused .lane-dashes,
-    .road-stage.paused .city-skyline,
-    .road-stage.paused .wheel-spin {
-      animation-play-state: paused;
     }
 
     .container {
@@ -668,7 +644,6 @@
 
     <div class="hud-overlay">
       <span class="hud-badge">TESLA ROADSTER · SPACEX THRUSTERS</span>
-      <button id="toggleFlightBtn" type="button" class="hud-btn">Pause</button>
     </div>
 
     <div class="road"><div class="lane-dashes"></div></div>
@@ -1403,15 +1378,6 @@
     const donePaymentModalBtn = document.getElementById("donePaymentModalBtn");
     const lightbox = document.getElementById("lightbox");
     const lightboxImg = document.getElementById("lightboxImg");
-
-    const roadStage = document.getElementById("roadStage");
-    const toggleFlightBtn = document.getElementById("toggleFlightBtn");
-    if (roadStage && toggleFlightBtn) {
-      toggleFlightBtn.addEventListener("click", () => {
-        const paused = roadStage.classList.toggle("paused");
-        toggleFlightBtn.textContent = paused ? "Resume" : "Pause";
-      });
-    }
 
     let eventSource = null;
     let liveSimTimer = null;
