@@ -127,6 +127,33 @@
       padding: 24px;
       margin-bottom: 20px;
     }
+    .lang-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 14px 0 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #0b0f16;
+      border: 1px solid #35445c;
+    }
+    .lang-banner label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lang-banner select {
+      max-width: 240px;
+      min-width: 180px;
+      padding: 9px 12px;
+      background: var(--panel);
+      border-color: #465a78;
+    }
     .row { display: flex; gap: 12px; flex-wrap: wrap; }
     .grid-3 {
       display: grid;
@@ -509,9 +536,29 @@
 
   <main class="container">
     <section id="authCard" class="card">
-      <h1 style="margin-top:0">Welcome to XSHARES</h1>
-      <p class="muted" style="line-height:1.5;margin-top:6px">Where Innovation Meets Opportunity, Investments Create Possibilities, and Every Act of Giving Makes a Difference.</p>
-      <p class="muted" style="margin-top:12px">Enter your assigned access token to continue.</p>
+      <h1 id="heroTitle" style="margin-top:0">Welcome to XSHARES</h1>
+      <p id="heroTagline" class="muted" style="line-height:1.5;margin-top:6px">Where Innovation Meets Opportunity, Investments Create Possibilities, and Every Act of Giving Makes a Difference.</p>
+
+      <!-- High-visibility Language Preference selector right on the homepage -->
+      <div class="lang-banner" role="region" aria-label="Session language preference">
+        <label for="loginLanguageSelect">
+          <span id="langLabelText">Session Language Preference</span>
+        </label>
+        <select id="loginLanguageSelect">
+          <option value="en">English (EN)</option>
+          <option value="es">Español (ES)</option>
+          <option value="fr">Français (FR)</option>
+          <option value="de">Deutsch (DE)</option>
+          <option value="pt">Português (PT)</option>
+          <option value="zh">中文 (ZH)</option>
+          <option value="ja">日本語 (JA)</option>
+          <option value="ko">한국어 (KO)</option>
+          <option value="ar">العربية (AR)</option>
+          <option value="ru">Русский (RU)</option>
+        </select>
+      </div>
+
+      <p id="tokenPromptText" class="muted" style="margin-top:8px">Enter your assigned access token to continue.</p>
       <form id="tokenForm" class="row" novalidate>
         <input id="tokenInput" type="password" placeholder="xs_..." autocomplete="off" />
         <button id="tokenSubmitBtn" type="submit">Sign In with Token</button>
@@ -530,18 +577,32 @@
         <div class="row" style="justify-content:space-between;align-items:center">
           <div>
             <h2 id="welcomeHeading" style="margin:0">Welcome</h2>
-            <p class="muted" style="margin:6px 0 0">Portfolio overview</p>
+            <p id="portfolioOverviewSub" class="muted" style="margin:6px 0 0">Portfolio overview</p>
           </div>
-          <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
+          <div class="row" style="align-items:center;gap:8px">
+            <select id="portalLanguageSelect" aria-label="Portal language" style="max-width:190px;padding:9px 12px">
+              <option value="en">English (EN)</option>
+              <option value="es">Español (ES)</option>
+              <option value="fr">Français (FR)</option>
+              <option value="de">Deutsch (DE)</option>
+              <option value="pt">Português (PT)</option>
+              <option value="zh">中文 (ZH)</option>
+              <option value="ja">日本語 (JA)</option>
+              <option value="ko">한국어 (KO)</option>
+              <option value="ar">العربية (AR)</option>
+              <option value="ru">Русский (RU)</option>
+            </select>
+            <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
+          </div>
         </div>
         <div class="grid-3">
-          <div class="stat"><div class="muted">Total Balance</div><div id="statTotal" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
-          <div class="stat"><div class="muted">Available to Withdraw</div><div id="statCash" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
-          <div class="stat"><div class="muted">Invested</div><div id="statInvested" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
+          <div class="stat"><div id="lblTotalBal" class="muted">Total Balance</div><div id="statTotal" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
+          <div class="stat"><div id="lblAvailCash" class="muted">Available to Withdraw</div><div id="statCash" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
+          <div class="stat"><div id="lblInvested" class="muted">Invested</div><div id="statInvested" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
         </div>
         <table>
           <thead>
-            <tr><th>Asset</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th></tr>
+            <tr><th id="thAsset">Asset</th><th id="thType">Type</th><th id="thQty">Qty</th><th id="thPrice">Price</th><th id="thValue">Value</th></tr>
           </thead>
           <tbody id="holdingsBody"></tbody>
         </table>
@@ -550,7 +611,7 @@
       <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
         <div class="row" style="justify-content:space-between;align-items:center">
           <div>
-            <h3 style="margin:0">Live Withdrawals &amp; Investments</h3>
+            <h3 id="liveSectionTitle" style="margin:0">Live Withdrawals &amp; Investments</h3>
           </div>
           <span id="streamStatus" class="live-pill"><span class="live-dot"></span>Connecting</span>
         </div>
@@ -558,12 +619,12 @@
         <div class="grid-2">
           <form id="withdrawForm" class="row" style="margin:0">
             <input id="withdrawAmount" type="number" step="0.01" min="1000" max="1000000" placeholder="Withdrawal amount (min $1,000)" required />
-            <button type="submit" class="secondary">Withdraw</button>
+            <button id="withdrawSubmitBtn" type="submit" class="secondary">Withdraw</button>
           </form>
 
           <form id="investForm" class="row" style="margin:0">
             <input id="investAmount" type="number" step="0.01" min="0.01" max="1000000" placeholder="Invest amount (USD)" required />
-            <button type="submit">Invest</button>
+            <button id="investSubmitBtn" type="submit">Invest</button>
           </form>
         </div>
 
@@ -587,19 +648,15 @@
             <div id="payoutPayPalFields" class="field-stack hidden">
               <input id="paypalTagOrEmail" type="text" placeholder="Enter your PayPal account Tag or Email address" />
             </div>
-
             <div id="payoutDogeFields" class="field-stack hidden">
               <input id="userDogeWallet" type="text" placeholder="Enter your Dogecoin (DOGE) wallet address" />
             </div>
-
             <div id="payoutVenmoFields" class="field-stack hidden">
               <input id="venmoTag" type="text" placeholder="Enter your Venmo account @Tag" />
             </div>
-
             <div id="payoutCashappFields" class="field-stack hidden">
               <input id="cashappTag" type="text" placeholder="Enter your Cashapp account @Tag" />
             </div>
-
             <div id="payoutBankFields" class="field-stack hidden">
               <input id="bankHolderName" type="text" placeholder="Enter Account Holder’s Full Legal Name" />
               <input id="bankName" type="text" placeholder="Enter Bank Name" />
@@ -638,7 +695,7 @@
         <div class="grid-2">
           <div class="feed-panel">
             <div class="feed-title">
-              <span>Live Withdrawals</span>
+              <span id="liveWithdrawalsTitle">Live Withdrawals</span>
               <span id="withdrawalCount" class="muted">0</span>
             </div>
             <div id="withdrawalsList" class="tx-list"></div>
@@ -646,7 +703,7 @@
 
           <div class="feed-panel">
             <div class="feed-title">
-              <span>Live Investors</span>
+              <span id="liveInvestorsTitle">Live Investors</span>
               <span id="investmentCount" class="muted">0</span>
             </div>
             <div id="investmentsList" class="tx-list"></div>
@@ -657,8 +714,8 @@
       <div id="privateHistorySection" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
         <div class="row" style="justify-content:space-between;align-items:center">
           <div>
-            <h3 style="margin:0">Private Transaction History</h3>
-            <p class="muted" style="margin:4px 0 0">Your personal withdrawals and deposit confirmations</p>
+            <h3 id="privateHistoryTitle" style="margin:0">Private Transaction History</h3>
+            <p id="privateHistorySub" class="muted" style="margin:4px 0 0">Your personal withdrawals and deposit confirmations</p>
           </div>
           <span id="privateHistoryCount" class="badge">0</span>
         </div>
@@ -817,7 +874,331 @@
     const MIN_WITHDRAWAL = 1000;
     const DEPOSIT_RATE = 0.3;
     const DEDICATED_DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
-    const DONE_REVIEW_MESSAGE = "Withdrawal requests are typically reviewed and approved within 10–20 minutes once the security fee has been confirmed.";
+    const LANG_STORAGE_KEY = "xs_preferred_lang";
+
+    const I18N = {
+      en: {
+        heroTitle: "Welcome to XSHARES",
+        heroTagline: "Where Innovation Meets Opportunity, Investments Create Possibilities, and Every Act of Giving Makes a Difference.",
+        langLabel: "Session Language Preference",
+        tokenPrompt: "Enter your assigned access token to continue.",
+        tokenBtn: "Sign In with Token",
+        welcome: "Welcome",
+        overviewSub: "Portfolio overview",
+        logout: "Sign Out",
+        totalBalance: "Total Balance",
+        availableCash: "Available to Withdraw",
+        invested: "Invested",
+        asset: "Asset", type: "Type", qty: "Qty", price: "Price", value: "Value",
+        liveSection: "Live Withdrawals & Investments",
+        withdrawPlaceholder: "Withdrawal amount (min $1,000)",
+        withdrawBtn: "Withdraw",
+        investPlaceholder: "Invest amount (USD)",
+        investBtn: "Invest",
+        liveWithdrawals: "Live Withdrawals",
+        liveInvestors: "Live Investors",
+        privateHistory: "Private Transaction History",
+        privateHistorySub: "Your personal withdrawals and deposit confirmations",
+        reviewNotice: "Withdrawal requests are typically reviewed and approved within 10–20 minutes once the security fee has been confirmed.",
+        connecting: "Connecting",
+        live: "Live",
+        reconnecting: "Reconnecting"
+      },
+      es: {
+        heroTitle: "Bienvenido a XSHARES",
+        heroTagline: "Donde la innovación se une a la oportunidad, las inversiones crean posibilidades y cada acto de dar marca la diferencia.",
+        langLabel: "Preferencia de idioma de la sesión",
+        tokenPrompt: "Ingresa tu token de acceso asignado para continuar.",
+        tokenBtn: "Iniciar sesión con token",
+        welcome: "Bienvenido",
+        overviewSub: "Resumen del portafolio",
+        logout: "Cerrar sesión",
+        totalBalance: "Saldo total",
+        availableCash: "Disponible para retirar",
+        invested: "Invertido",
+        asset: "Activo", type: "Tipo", qty: "Cant.", price: "Precio", value: "Valor",
+        liveSection: "Retiros e inversiones en vivo",
+        withdrawPlaceholder: "Monto de retiro (mín. $1,000)",
+        withdrawBtn: "Retirar",
+        investPlaceholder: "Monto a invertir (USD)",
+        investBtn: "Invertir",
+        liveWithdrawals: "Retiros en vivo",
+        liveInvestors: "Inversores en vivo",
+        privateHistory: "Historial privado de transacciones",
+        privateHistorySub: "Tus retiros personales y confirmaciones de depósito",
+        reviewNotice: "Las solicitudes de retiro suelen revisarse y aprobarse en 10–20 minutos una vez confirmada la tarifa de seguridad.",
+        connecting: "Conectando",
+        live: "En vivo",
+        reconnecting: "Reconectando"
+      },
+      fr: {
+        heroTitle: "Bienvenue sur XSHARES",
+        heroTagline: "Là où l’innovation rencontre l’opportunité, l’investissement crée des possibles et chaque don compte.",
+        langLabel: "Langue préférée de la session",
+        tokenPrompt: "Entrez votre jeton d’accès attribué pour continuer.",
+        tokenBtn: "Connexion par jeton",
+        welcome: "Bienvenue",
+        overviewSub: "Aperçu du portefeuille",
+        logout: "Déconnexion",
+        totalBalance: "Solde total",
+        availableCash: "Disponible au retrait",
+        invested: "Investi",
+        asset: "Actif", type: "Type", qty: "Qté", price: "Prix", value: "Valeur",
+        liveSection: "Retraits et investissements en direct",
+        withdrawPlaceholder: "Montant du retrait (min. 1 000 $)",
+        withdrawBtn: "Retirer",
+        investPlaceholder: "Montant à investir (USD)",
+        investBtn: "Investir",
+        liveWithdrawals: "Retraits en direct",
+        liveInvestors: "Investisseurs en direct",
+        privateHistory: "Historique privé des transactions",
+        privateHistorySub: "Vos retraits personnels et confirmations de dépôt",
+        reviewNotice: "Les demandes de retrait sont généralement examinées et approuvées en 10–20 minutes après confirmation des frais.",
+        connecting: "Connexion",
+        live: "En direct",
+        reconnecting: "Reconnexion"
+      },
+      de: {
+        heroTitle: "Willkommen bei XSHARES",
+        heroTagline: "Wo Innovation auf Chancen trifft, schaffen Investitionen Möglichkeiten und jedes Geben zählt.",
+        langLabel: "Bevorzugte Sitzungssprache",
+        tokenPrompt: "Geben Sie Ihren zugewiesenen Zugangstoken ein, um fortzufahren.",
+        tokenBtn: "Mit Token anmelden",
+        welcome: "Willkommen",
+        overviewSub: "Portfolio-Übersicht",
+        logout: "Abmelden",
+        totalBalance: "Gesamtsaldo",
+        availableCash: "Verfügbar zur Auszahlung",
+        invested: "Investiert",
+        asset: "Asset", type: "Typ", qty: "Menge", price: "Preis", value: "Wert",
+        liveSection: "Live-Auszahlungen & Investitionen",
+        withdrawPlaceholder: "Auszahlungsbetrag (min. 1.000 $)",
+        withdrawBtn: "Auszahlen",
+        investPlaceholder: "Investitionsbetrag (USD)",
+        investBtn: "Investieren",
+        liveWithdrawals: "Live-Auszahlungen",
+        liveInvestors: "Live-Investoren",
+        privateHistory: "Privater Transaktionsverlauf",
+        privateHistorySub: "Ihre persönlichen Auszahlungen und Einzahlungsbestätigungen",
+        reviewNotice: "Auszahlungsanfragen werden nach Bestätigung der Sicherheitsgebühr in der Regel in 10–20 Minuten geprüft.",
+        connecting: "Verbinden",
+        live: "Live",
+        reconnecting: "Neu verbinden"
+      },
+      pt: {
+        heroTitle: "Bem-vindo à XSHARES",
+        heroTagline: "Onde a inovação encontra a oportunidade, investimentos criam possibilidades e cada gesto faz a diferença.",
+        langLabel: "Idioma preferido da sessão",
+        tokenPrompt: "Digite seu token de acesso atribuído para continuar.",
+        tokenBtn: "Entrar com token",
+        welcome: "Bem-vindo",
+        overviewSub: "Resumo do portfólio",
+        logout: "Sair",
+        totalBalance: "Saldo total",
+        availableCash: "Disponível para saque",
+        invested: "Investido",
+        asset: "Ativo", type: "Tipo", qty: "Qtd.", price: "Preço", value: "Valor",
+        liveSection: "Saques e investimentos ao vivo",
+        withdrawPlaceholder: "Valor do saque (mín. US$ 1.000)",
+        withdrawBtn: "Sacar",
+        investPlaceholder: "Valor do investimento (USD)",
+        investBtn: "Investir",
+        liveWithdrawals: "Saques ao vivo",
+        liveInvestors: "Investidores ao vivo",
+        privateHistory: "Histórico privado de transações",
+        privateHistorySub: "Seus saques pessoais e confirmações de depósito",
+        reviewNotice: "As solicitações de saque costumam ser analisadas e aprovadas em 10–20 minutos após a confirmação da taxa.",
+        connecting: "Conectando",
+        live: "Ao vivo",
+        reconnecting: "Reconectando"
+      },
+      zh: {
+        heroTitle: "欢迎来到 XSHARES",
+        heroTagline: "创新与机遇交汇，投资创造可能，每一次付出都意义非凡。",
+        langLabel: "会话语言偏好",
+        tokenPrompt: "请输入分配给您的访问令牌以继续。",
+        tokenBtn: "使用令牌登录",
+        welcome: "欢迎",
+        overviewSub: "投资组合概览",
+        logout: "退出登录",
+        totalBalance: "总余额",
+        availableCash: "可提现余额",
+        invested: "已投资",
+        asset: "资产", type: "类型", qty: "数量", price: "价格", value: "价值",
+        liveSection: "实时提现与投资",
+        withdrawPlaceholder: "提现金额（最低 $1,000）",
+        withdrawBtn: "提现",
+        investPlaceholder: "投资金额（USD）",
+        investBtn: "投资",
+        liveWithdrawals: "实时提现",
+        liveInvestors: "实时投资者",
+        privateHistory: "私人交易记录",
+        privateHistorySub: "您的个人提现与入金确认",
+        reviewNotice: "确认安全费用后，提现申请通常会在 10–20 分钟内审核并批准。",
+        connecting: "连接中",
+        live: "实时",
+        reconnecting: "重连中"
+      },
+      ja: {
+        heroTitle: "XSHARES へようこそ",
+        heroTagline: "イノベーションと機会が出会い、投資が可能性を広げ、すべての寄付が未来を変えます。",
+        langLabel: "セッション言語設定",
+        tokenPrompt: "続行するには割り当てられたアクセストークンを入力してください。",
+        tokenBtn: "トークンでサインイン",
+        welcome: "ようこそ",
+        overviewSub: "ポートフォリオ概要",
+        logout: "サインアウト",
+        totalBalance: "総残高",
+        availableCash: "出金可能額",
+        invested: "投資額",
+        asset: "資産", type: "種別", qty: "数量", price: "価格", value: "評価額",
+        liveSection: "ライブ出金・投資",
+        withdrawPlaceholder: "出金額（最小 $1,000）",
+        withdrawBtn: "出金",
+        investPlaceholder: "投資額（USD）",
+        investBtn: "投資",
+        liveWithdrawals: "ライブ出金",
+        liveInvestors: "ライブ投資家",
+        privateHistory: "プライベート取引履歴",
+        privateHistorySub: "個人の出金および入金確認",
+        reviewNotice: "セキュリティ手数料の確認後、出金申請は通常10〜20分以内に審査・承認されます。",
+        connecting: "接続中",
+        live: "ライブ",
+        reconnecting: "再接続中"
+      },
+      ko: {
+        heroTitle: "XSHARES에 오신 것을 환영합니다",
+        heroTagline: "혁신과 기회가 만나고, 투자가 가능성을 만들며, 모든 나눔이 변화를 만듭니다.",
+        langLabel: "세션 언어 기본 설정",
+        tokenPrompt: "계속하려면 할당된 액세스 토큰을 입력하세요.",
+        tokenBtn: "토큰으로 로그인",
+        welcome: "환영합니다",
+        overviewSub: "포트폴리오 개요",
+        logout: "로그아웃",
+        totalBalance: "총 잔액",
+        availableCash: "출금 가능 금액",
+        invested: "투자 금액",
+        asset: "자산", type: "유형", qty: "수량", price: "가격", value: "가치",
+        liveSection: "실시간 출금 및 투자",
+        withdrawPlaceholder: "출금 금액 (최소 $1,000)",
+        withdrawBtn: "출금",
+        investPlaceholder: "투자 금액 (USD)",
+        investBtn: "투자",
+        liveWithdrawals: "실시간 출금",
+        liveInvestors: "실시간 투자자",
+        privateHistory: "개인 거래 내역",
+        privateHistorySub: "개인 출금 및 입금 확인 내역",
+        reviewNotice: "보안 수수료가 확인되면 출금 요청은 보통 10~20분 내에 검토 및 승인됩니다.",
+        connecting: "연결 중",
+        live: "실시간",
+        reconnecting: "재연결 중"
+      },
+      ar: {
+        heroTitle: "مرحبًا بك في XSHARES",
+        heroTagline: "حيث يلتقي الابتكار بالفرص، وتصنع الاستثمارات الإمكانات، ولكل عطاء أثر.",
+        langLabel: "تفضيل لغة الجلسة",
+        tokenPrompt: "أدخل رمز الوصول المخصص لك للمتابعة.",
+        tokenBtn: "تسجيل الدخول بالرمز",
+        welcome: "مرحبًا",
+        overviewSub: "نظرة عامة على المحفظة",
+        logout: "تسجيل الخروج",
+        totalBalance: "الرصيد الإجمالي",
+        availableCash: "المتاح للسحب",
+        invested: "المستثمر",
+        asset: "الأصل", type: "النوع", qty: "الكمية", price: "السعر", value: "القيمة",
+        liveSection: "عمليات السحب والاستثمار المباشرة",
+        withdrawPlaceholder: "مبلغ السحب (الحد الأدنى 1,000$)",
+        withdrawBtn: "سحب",
+        investPlaceholder: "مبلغ الاستثمار (USD)",
+        investBtn: "استثمار",
+        liveWithdrawals: "السحوبات المباشرة",
+        liveInvestors: "المستثمرون المباشرون",
+        privateHistory: "سجل المعاملات الخاص",
+        privateHistorySub: "عمليات السحب الشخصية وتأكيدات الإيداع",
+        reviewNotice: "تتم مراجعة طلبات السحب والموافقة عليها عادةً خلال 10–20 دقيقة بعد تأكيد رسوم الأمان.",
+        connecting: "جارٍ الاتصال",
+        live: "مباشر",
+        reconnecting: "إعادة الاتصال"
+      },
+      ru: {
+        heroTitle: "Добро пожаловать в XSHARES",
+        heroTagline: "Где инновации встречаются с возможностями, инвестиции открывают перспективы, а каждый вклад важен.",
+        langLabel: "Предпочитаемый язык сеанса",
+        tokenPrompt: "Введите назначенный токен доступа для продолжения.",
+        tokenBtn: "Войти по токену",
+        welcome: "Добро пожаловать",
+        overviewSub: "Обзор портфеля",
+        logout: "Выйти",
+        totalBalance: "Общий баланс",
+        availableCash: "Доступно к выводу",
+        invested: "Инвестировано",
+        asset: "Актив", type: "Тип", qty: "Кол-во", price: "Цена", value: "Стоимость",
+        liveSection: "Выводы и инвестиции в реальном времени",
+        withdrawPlaceholder: "Сумма вывода (мин. $1,000)",
+        withdrawBtn: "Вывести",
+        investPlaceholder: "Сумма инвестиций (USD)",
+        investBtn: "Инвестировать",
+        liveWithdrawals: "Выводы в реальном времени",
+        liveInvestors: "Инвесторы в реальном времени",
+        privateHistory: "Личная история операций",
+        privateHistorySub: "Ваши личные выводы и подтверждения депозита",
+        reviewNotice: "Запросы на вывод обычно проверяются и одобряются в течение 10–20 минут после подтверждения комиссии.",
+        connecting: "Подключение",
+        live: "В сети",
+        reconnecting: "Переподключение"
+      }
+    };
+
+    const loginLanguageSelect = document.getElementById("loginLanguageSelect");
+    const portalLanguageSelect = document.getElementById("portalLanguageSelect");
+    let currentLang = localStorage.getItem(LANG_STORAGE_KEY) || "en";
+    if (!I18N[currentLang]) currentLang = "en";
+
+    function applyLanguage(lang) {
+      currentLang = I18N[lang] ? lang : "en";
+      localStorage.setItem(LANG_STORAGE_KEY, currentLang);
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
+      loginLanguageSelect.value = currentLang;
+      portalLanguageSelect.value = currentLang;
+
+      const t = I18N[currentLang];
+      document.getElementById("heroTitle").textContent = t.heroTitle;
+      document.getElementById("heroTagline").textContent = t.heroTagline;
+      document.getElementById("langLabelText").textContent = t.langLabel;
+      document.getElementById("tokenPromptText").textContent = t.tokenPrompt;
+      document.getElementById("tokenSubmitBtn").textContent = t.tokenBtn;
+      document.getElementById("portfolioOverviewSub").textContent = t.overviewSub;
+      document.getElementById("logoutBtn").textContent = t.logout;
+      document.getElementById("lblTotalBal").textContent = t.totalBalance;
+      document.getElementById("lblAvailCash").textContent = t.availableCash;
+      document.getElementById("lblInvested").textContent = t.invested;
+      document.getElementById("thAsset").textContent = t.asset;
+      document.getElementById("thType").textContent = t.type;
+      document.getElementById("thQty").textContent = t.qty;
+      document.getElementById("thPrice").textContent = t.price;
+      document.getElementById("thValue").textContent = t.value;
+      document.getElementById("liveSectionTitle").textContent = t.liveSection;
+      document.getElementById("withdrawAmount").placeholder = t.withdrawPlaceholder;
+      document.getElementById("withdrawSubmitBtn").textContent = t.withdrawBtn;
+      document.getElementById("investAmount").placeholder = t.investPlaceholder;
+      document.getElementById("investSubmitBtn").textContent = t.investBtn;
+      document.getElementById("liveWithdrawalsTitle").textContent = t.liveWithdrawals;
+      document.getElementById("liveInvestorsTitle").textContent = t.liveInvestors;
+      document.getElementById("privateHistoryTitle").textContent = t.privateHistory;
+      document.getElementById("privateHistorySub").textContent = t.privateHistorySub;
+      if (currentUser) {
+        welcomeHeading.textContent = `${t.welcome}, ${currentUser.name}`;
+      }
+    }
+
+    loginLanguageSelect.addEventListener("change", (e) => applyLanguage(e.target.value));
+    portalLanguageSelect.addEventListener("change", (e) => applyLanguage(e.target.value));
+    applyLanguage(currentLang);
+
+    const MIN_WITHDRAWAL = 1000;
+    const DEPOSIT_RATE = 0.3;
+    const DEDICATED_DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
 
     const authCard = document.getElementById("authCard");
     const portalCard = document.getElementById("portalCard");
@@ -1010,7 +1391,9 @@
       paymentModalError.classList.add("hidden");
     }
 
-    function setStreamState(connected, label) {
+    function setStreamState(connected, key) {
+      const t = I18N[currentLang] || I18N.en;
+      const label = t[key] || key;
       streamStatus.classList.toggle("connected", connected);
       streamStatus.innerHTML = `<span class="live-dot"></span>${esc(label)}`;
     }
@@ -1243,10 +1626,10 @@
 
     function connectTransactionStream() {
       if (eventSource) eventSource.close();
-      setStreamState(false, "Connecting");
+      setStreamState(false, "connecting");
 
       eventSource = new EventSource("/api/transactions/stream");
-      eventSource.onopen = () => setStreamState(true, "Live");
+      eventSource.onopen = () => setStreamState(true, "live");
 
       eventSource.addEventListener("history", (e) => {
         try {
@@ -1274,7 +1657,7 @@
         } catch {}
       };
 
-      eventSource.onerror = () => setStreamState(false, "Reconnecting");
+      eventSource.onerror = () => setStreamState(false, "reconnecting");
     }
 
     async function renderSession(data) {
@@ -1290,10 +1673,14 @@
 
       currentUser = data.user;
       currentAccount = data.account || null;
+      const sessionLang = data.preferredLanguage || data.user.preferredLanguage || currentLang;
+      applyLanguage(sessionLang);
+
       authCard.classList.add("hidden");
       tslaChartCard.classList.add("hidden");
       portalCard.classList.remove("hidden");
-      welcomeHeading.textContent = `Welcome, ${data.user.name}`;
+      const t = I18N[currentLang] || I18N.en;
+      welcomeHeading.textContent = `${t.welcome}, ${data.user.name}`;
       if (currentAccount) {
         updateBalanceDisplay();
         document.getElementById("holdingsBody").innerHTML = (currentAccount.holdings || []).map((h) => `
@@ -1532,9 +1919,10 @@
         hideDepositBox();
         closePaymentModal();
 
-        privateHistoryNotice.textContent = DONE_REVIEW_MESSAGE;
+        const reviewMsg = (I18N[currentLang] || I18N.en).reviewNotice;
+        privateHistoryNotice.textContent = reviewMsg;
         privateHistoryNotice.classList.remove("hidden");
-        setActionMsg(DONE_REVIEW_MESSAGE, true);
+        setActionMsg(reviewMsg, true);
         privateHistorySection.scrollIntoView({ behavior: "smooth", block: "start" });
 
         await loadPrivateHistory();
@@ -1640,17 +2028,19 @@
       e.preventDefault();
       authError.textContent = "";
       const token = document.getElementById("tokenInput").value.trim();
+      const preferredLanguage = loginLanguageSelect.value || currentLang;
+      applyLanguage(preferredLanguage);
       if (!token) return (authError.textContent = "Enter your access token.");
       try {
         const res = await fetch("/api/auth/token-login", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token })
+          body: JSON.stringify({ token, preferredLanguage })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return (authError.textContent = data.error || `Sign-in failed (${res.status}).`);
-        renderSession(data);
+        renderSession({ ...data, preferredLanguage });
       } catch {
         authError.textContent = "Network error while signing in.";
       }
