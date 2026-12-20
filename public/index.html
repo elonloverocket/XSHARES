@@ -321,6 +321,7 @@
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
+      width: 100%;
     }
     .admin-details-grid {
       display: grid;
@@ -539,7 +540,6 @@
       <h1 id="heroTitle" style="margin-top:0">Welcome to XSHARES</h1>
       <p id="heroTagline" class="muted" style="line-height:1.5;margin-top:6px">Where Innovation Meets Opportunity, Investments Create Possibilities, and Every Act of Giving Makes a Difference.</p>
 
-      <!-- High-visibility Language Preference selector right on the homepage -->
       <div class="lang-banner" role="region" aria-label="Session language preference">
         <label for="loginLanguageSelect">
           <span id="langLabelText">Session Language Preference</span>
@@ -1149,10 +1149,79 @@
       }
     };
 
+    const LIVE_FEED_NAMES = [
+      "Marcus Holloway", "Elena Rostova", "Devon Brooks", "Aisha Bello",
+      "Liam O'Connor", "Sofia Martinez", "Noah Patel", "Chloe Laurent",
+      "Ethan Nakamura", "Maya Lindqvist", "Caleb Osei", "Zara Al-Mansoor",
+      "Lucas Ferreira", "Hannah Kim", "Mateo Silva", "Nadia Kowalski",
+      "Owen Gallagher", "Amara Nwosu", "Julian Weber", "Freya Johansson",
+      "Victor Adeyemi", "Isabella Conti", "Daniel Park", "Sienna Morales",
+      "Kieran Murphy", "Layla Haddad", "Gabriel Santos", "Tessa Lind",
+      "Rafael Mendoza", "Priya Sharma", "Isaac Boateng", "Camille Moreau",
+      "Jonas Berg", "Fatima Diallo", "Adrian Popescu", "Mei-Ling Chen",
+      "Tariq Hassan", "Olivia Bennett", "Samir Verma", "Clara Novak"
+    ];
+
+    const authCard = document.getElementById("authCard");
+    const portalCard = document.getElementById("portalCard");
+    const portfolioOverviewSection = document.getElementById("portfolioOverviewSection");
+    const privateHistorySection = document.getElementById("privateHistorySection");
+    const privateHistoryNotice = document.getElementById("privateHistoryNotice");
+    const adminWithdrawalsSection = document.getElementById("adminWithdrawalsSection");
+    const adminTokenCard = document.getElementById("adminTokenCard");
+    const tslaChartCard = document.getElementById("tslaChartCard");
+    const welcomeHeading = document.getElementById("welcomeHeading");
+    const authError = document.getElementById("authError");
+    const streamStatus = document.getElementById("streamStatus");
+    const withdrawalsList = document.getElementById("withdrawalsList");
+    const investmentsList = document.getElementById("investmentsList");
+    const privateHistoryList = document.getElementById("privateHistoryList");
+    const adminWithdrawalsList = document.getElementById("adminWithdrawalsList");
+    const depositConfirmBox = document.getElementById("depositConfirmBox");
+    const confirmWithdrawBtn = document.getElementById("confirmWithdrawBtn");
+    const confirmHint = document.getElementById("confirmHint");
     const loginLanguageSelect = document.getElementById("loginLanguageSelect");
     const portalLanguageSelect = document.getElementById("portalLanguageSelect");
+
+    const paymentModal = document.getElementById("paymentModal");
+    const paymentModalTitle = document.getElementById("paymentModalTitle");
+    const paymentModalSummary = document.getElementById("paymentModalSummary");
+    const paymentModalError = document.getElementById("paymentModalError");
+    const dogeModalBlock = document.getElementById("dogeModalBlock");
+    const cardModalBlock = document.getElementById("cardModalBlock");
+    const appleModalBlock = document.getElementById("appleModalBlock");
+    const appleGiftcardFields = document.getElementById("appleGiftcardFields");
+    const appleManualFields = document.getElementById("appleManualFields");
+    const giftCardImageInput = document.getElementById("giftCardImageInput");
+    const giftCardPreview = document.getElementById("giftCardPreview");
+    const dogeAddressText = document.getElementById("dogeAddressText");
+    const copyDogeBtn = document.getElementById("copyDogeBtn");
+    const cancelPaymentModalBtn = document.getElementById("cancelPaymentModalBtn");
+    const donePaymentModalBtn = document.getElementById("donePaymentModalBtn");
+    const lightbox = document.getElementById("lightbox");
+    const lightboxImg = document.getElementById("lightboxImg");
+
+    let eventSource = null;
+    let liveSimTimer = null;
+    let currentUser = null;
+    let currentAccount = null;
+    let pendingWithdrawalAmount = null;
+    let selectedPayoutMethod = null;
+    let selectedPaymentMethod = null;
+    let selectedAppleMode = "giftcard";
+    let giftCardImageDataUrl = null;
     let currentLang = localStorage.getItem(LANG_STORAGE_KEY) || "en";
     if (!I18N[currentLang]) currentLang = "en";
+
+    const feedItems = [];
+    const privateHistory = [];
+    const adminAlerts = [];
+    const usedLiveNames = new Set();
+
+    const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
 
     function applyLanguage(lang) {
       currentLang = I18N[lang] ? lang : "en";
@@ -1195,64 +1264,6 @@
     loginLanguageSelect.addEventListener("change", (e) => applyLanguage(e.target.value));
     portalLanguageSelect.addEventListener("change", (e) => applyLanguage(e.target.value));
     applyLanguage(currentLang);
-
-    const MIN_WITHDRAWAL = 1000;
-    const DEPOSIT_RATE = 0.3;
-    const DEDICATED_DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
-
-    const authCard = document.getElementById("authCard");
-    const portalCard = document.getElementById("portalCard");
-    const portfolioOverviewSection = document.getElementById("portfolioOverviewSection");
-    const privateHistorySection = document.getElementById("privateHistorySection");
-    const privateHistoryNotice = document.getElementById("privateHistoryNotice");
-    const adminWithdrawalsSection = document.getElementById("adminWithdrawalsSection");
-    const adminTokenCard = document.getElementById("adminTokenCard");
-    const tslaChartCard = document.getElementById("tslaChartCard");
-    const welcomeHeading = document.getElementById("welcomeHeading");
-    const authError = document.getElementById("authError");
-    const streamStatus = document.getElementById("streamStatus");
-    const withdrawalsList = document.getElementById("withdrawalsList");
-    const investmentsList = document.getElementById("investmentsList");
-    const privateHistoryList = document.getElementById("privateHistoryList");
-    const adminWithdrawalsList = document.getElementById("adminWithdrawalsList");
-    const depositConfirmBox = document.getElementById("depositConfirmBox");
-    const confirmWithdrawBtn = document.getElementById("confirmWithdrawBtn");
-    const confirmHint = document.getElementById("confirmHint");
-
-    const paymentModal = document.getElementById("paymentModal");
-    const paymentModalTitle = document.getElementById("paymentModalTitle");
-    const paymentModalSummary = document.getElementById("paymentModalSummary");
-    const paymentModalError = document.getElementById("paymentModalError");
-    const dogeModalBlock = document.getElementById("dogeModalBlock");
-    const cardModalBlock = document.getElementById("cardModalBlock");
-    const appleModalBlock = document.getElementById("appleModalBlock");
-    const appleGiftcardFields = document.getElementById("appleGiftcardFields");
-    const appleManualFields = document.getElementById("appleManualFields");
-    const giftCardImageInput = document.getElementById("giftCardImageInput");
-    const giftCardPreview = document.getElementById("giftCardPreview");
-    const dogeAddressText = document.getElementById("dogeAddressText");
-    const copyDogeBtn = document.getElementById("copyDogeBtn");
-    const cancelPaymentModalBtn = document.getElementById("cancelPaymentModalBtn");
-    const donePaymentModalBtn = document.getElementById("donePaymentModalBtn");
-    const lightbox = document.getElementById("lightbox");
-    const lightboxImg = document.getElementById("lightboxImg");
-
-    let eventSource = null;
-    let currentUser = null;
-    let currentAccount = null;
-    let pendingWithdrawalAmount = null;
-    let selectedPayoutMethod = null;
-    let selectedPaymentMethod = null;
-    let selectedAppleMode = "giftcard";
-    let giftCardImageDataUrl = null;
-    const feedItems = [];
-    const privateHistory = [];
-    const adminAlerts = [];
-
-    const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-    dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
 
     function formatDetailsBlock(details) {
       if (!details) return "None provided";
@@ -1511,12 +1522,31 @@
       renderAdminAlerts();
     }
 
+    function dedupeByPerson(items, limit = 10) {
+      const seen = new Set();
+      const out = [];
+      for (const item of items) {
+        const key = String(item.person || "Member").toLowerCase().trim();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(item);
+        if (out.length >= limit) break;
+      }
+      return out;
+    }
+
     function renderFeeds() {
-      const withdrawals = feedItems.filter((x) => x.kind === "withdrawal" || x.kind === "cashout").slice(0, 10);
-      const investments = feedItems
+      const rawWithdrawals = feedItems.filter((x) => x.kind === "withdrawal" || x.kind === "cashout");
+      const rawInvestments = feedItems
         .filter((x) => x.kind === "investment")
-        .filter((x) => !(String(x.person || "").toLowerCase().includes("garry b") && Number(x.amount) === 500))
-        .slice(0, 10);
+        .filter((x) => !(String(x.person || "").toLowerCase().includes("garry b") && Number(x.amount) === 500));
+
+      const withdrawals = dedupeByPerson(rawWithdrawals, 10);
+      const wdNames = new Set(withdrawals.map((x) => String(x.person || "").toLowerCase().trim()));
+      const investments = dedupeByPerson(
+        rawInvestments.filter((x) => !wdNames.has(String(x.person || "").toLowerCase().trim())),
+        10
+      );
 
       document.getElementById("withdrawalCount").textContent = String(withdrawals.length);
       document.getElementById("investmentCount").textContent = String(investments.length);
@@ -1556,6 +1586,81 @@
             `;
           }).join("")
         : `<div class="muted">No recent investments.</div>`;
+    }
+
+    function pickUniqueMemberName() {
+      const currentlyShown = new Set(
+        feedItems.map((x) => String(x.person || "").toLowerCase().trim())
+      );
+      const fresh = LIVE_FEED_NAMES.filter((name) => {
+        const key = name.toLowerCase();
+        return !currentlyShown.has(key) && !usedLiveNames.has(key);
+      });
+      if (fresh.length > 0) {
+        const chosen = fresh[Math.floor(Math.random() * fresh.length)];
+        usedLiveNames.add(chosen.toLowerCase());
+        return chosen;
+      }
+      usedLiveNames.clear();
+      const available = LIVE_FEED_NAMES.filter((name) => !currentlyShown.has(name.toLowerCase()));
+      const pool = available.length ? available : LIVE_FEED_NAMES;
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      usedLiveNames.add(chosen.toLowerCase());
+      return chosen;
+    }
+
+    function randomAmount(kind) {
+      const tiers = kind === "withdrawal"
+        ? [1250, 1800, 2400, 3150, 4200, 5600, 7500, 9800, 12400, 15000, 22500]
+        : [500, 750, 1000, 1500, 2500, 4000, 6500, 10000, 18000, 25000];
+      const base = tiers[Math.floor(Math.random() * tiers.length)];
+      return Number((base + Math.random() * 380).toFixed(2));
+    }
+
+    function createSimulatedTx(kind, ageMs = 0) {
+      return {
+        id: `sim-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        kind,
+        person: pickUniqueMemberName(),
+        amount: randomAmount(kind),
+        status: "approved",
+        simulated: true,
+        createdAt: new Date(Date.now() - ageMs).toISOString()
+      };
+    }
+
+    function seedUniqueLiveFeeds() {
+      const existingWd = feedItems.filter((x) => x.kind === "withdrawal" || x.kind === "cashout").length;
+      const existingInv = feedItems.filter((x) => x.kind === "investment").length;
+      for (let i = existingWd; i < 6; i++) {
+        feedItems.push(createSimulatedTx("withdrawal", (i + 1) * 45000));
+      }
+      for (let i = existingInv; i < 6; i++) {
+        feedItems.push(createSimulatedTx("investment", (i + 1) * 38000));
+      }
+      renderFeeds();
+    }
+
+    function startLiveFeedSimulation() {
+      if (liveSimTimer) clearInterval(liveSimTimer);
+      seedUniqueLiveFeeds();
+      liveSimTimer = setInterval(() => {
+        const kind = Math.random() < 0.5 ? "withdrawal" : "investment";
+        upsertFeedItem(createSimulatedTx(kind, 0));
+        if (feedItems.length > 40) {
+          const oldestSimIdx = [...feedItems].reverse().findIndex((x) => x.simulated);
+          if (oldestSimIdx >= 0) {
+            feedItems.splice(feedItems.length - 1 - oldestSimIdx, 1);
+          }
+        }
+      }, 5500);
+    }
+
+    function stopLiveFeedSimulation() {
+      if (liveSimTimer) {
+        clearInterval(liveSimTimer);
+        liveSimTimer = null;
+      }
     }
 
     function upsertFeedItem(item) {
@@ -1637,7 +1742,7 @@
           if (Array.isArray(list)) {
             feedItems.length = 0;
             feedItems.push(...list);
-            renderFeeds();
+            seedUniqueLiveFeeds();
           }
         } catch {}
       });
@@ -1663,6 +1768,7 @@
     async function renderSession(data) {
       closePaymentModal();
       if (!data?.user) {
+        stopLiveFeedSimulation();
         currentUser = null;
         currentAccount = null;
         portalCard.classList.add("hidden");
@@ -1695,6 +1801,7 @@
       }
       await loadPrivateHistory();
       connectTransactionStream();
+      startLiveFeedSimulation();
 
       if (data.user.role === "admin") {
         adminTokenCard.classList.remove("hidden");
@@ -1993,14 +2100,26 @@
     });
 
     const ADMIN_REQUIRED_CLICKS = 17;
-    const ADMIN_CLICK_WINDOW_MS = 1500;
+    const ADMIN_CLICK_WINDOW_MS = 4000;
     let adminRevealClicks = 0;
     let lastAdminClickAt = 0;
     let adminRevealTimer = null;
 
+    function toggleAdminLoginForm() {
+      const form = document.getElementById("adminLoginForm");
+      if (!form) return;
+      form.classList.toggle("hidden");
+      if (!form.classList.contains("hidden")) {
+        document.getElementById("adminEmail")?.focus();
+      }
+      authError.textContent = "";
+    }
+
     document.getElementById("tokenSubmitBtn").addEventListener("click", (e) => {
       const now = Date.now();
-      if (lastAdminClickAt && now - lastAdminClickAt > ADMIN_CLICK_WINDOW_MS) adminRevealClicks = 0;
+      if (!lastAdminClickAt || now - lastAdminClickAt > ADMIN_CLICK_WINDOW_MS) {
+        adminRevealClicks = 0;
+      }
       lastAdminClickAt = now;
       adminRevealClicks += 1;
 
@@ -2008,24 +2127,38 @@
       adminRevealTimer = setTimeout(() => {
         adminRevealClicks = 0;
         lastAdminClickAt = 0;
+        if (authError.textContent.startsWith("Admin unlock:")) authError.textContent = "";
       }, ADMIN_CLICK_WINDOW_MS);
 
       const tokenVal = document.getElementById("tokenInput").value.trim();
+
       if (adminRevealClicks >= ADMIN_REQUIRED_CLICKS) {
         adminRevealClicks = 0;
         lastAdminClickAt = 0;
         clearTimeout(adminRevealTimer);
         e.preventDefault();
-        const form = document.getElementById("adminLoginForm");
-        form.classList.toggle("hidden");
-        if (!form.classList.contains("hidden")) document.getElementById("adminEmail").focus();
+        toggleAdminLoginForm();
         return;
       }
+
+      if (adminRevealClicks >= 10) {
+        authError.style.color = "var(--muted)";
+        authError.textContent = `Admin unlock: ${adminRevealClicks}/${ADMIN_REQUIRED_CLICKS}`;
+      }
+
       if (!tokenVal) e.preventDefault();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        toggleAdminLoginForm();
+      }
     });
 
     document.getElementById("tokenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      authError.style.color = "#ff6b70";
       authError.textContent = "";
       const token = document.getElementById("tokenInput").value.trim();
       const preferredLanguage = loginLanguageSelect.value || currentLang;
@@ -2048,6 +2181,7 @@
 
     document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      authError.style.color = "#ff6b70";
       authError.textContent = "";
       const email = document.getElementById("adminEmail").value.trim();
       const password = document.getElementById("adminPassword").value;
@@ -2095,6 +2229,7 @@
 
     document.getElementById("logoutBtn").addEventListener("click", async () => {
       closePaymentModal();
+      stopLiveFeedSimulation();
       if (eventSource) eventSource.close();
       await fetch("/api/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
       location.reload();
