@@ -283,8 +283,42 @@
       flex-wrap: wrap;
     }
     .tx-item.pending-tx {
+      flex-direction: column;
+      align-items: stretch;
       border-color: rgba(245, 197, 66, 0.55);
       background: rgba(245, 197, 66, 0.08);
+    }
+    .tx-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .admin-details-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .admin-detail-box {
+      background: #0b0f16;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .admin-proof-img {
+      max-width: 240px;
+      max-height: 170px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      margin-top: 8px;
+      cursor: zoom-in;
+      display: block;
     }
     .badge {
       font-size: 11px;
@@ -310,7 +344,6 @@
     .amt-investment { color: var(--ok); font-weight: 600; }
     .amt-pending { color: var(--pending); font-weight: 700; }
 
-    /* Refundable Security Deposit Confirmation Box */
     .deposit-box {
       margin-top: 12px;
       padding: 16px;
@@ -351,7 +384,6 @@
       border-color: var(--text);
     }
 
-    /* Payment Deposit Popup Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -427,6 +459,21 @@
       border-radius: 8px;
       border: 1px solid var(--line);
       margin-top: 8px;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 2000;
+    }
+    .lightbox img {
+      max-width: 100%;
+      max-height: 90vh;
+      border-radius: 12px;
     }
   </style>
 </head>
@@ -526,7 +573,6 @@
           <div class="deposit-line"><span class="muted">Refundable Security Deposit (30%)</span><span id="depAmount" class="deposit-highlight">$0.00</span></div>
           <div class="deposit-line"><span class="muted">Balance Deduction</span><span>Not charged from your account balance</span></div>
 
-          <!-- Preferred Withdrawal Method (ABOVE Security Deposit Payment Method) -->
           <div class="section-divider">
             <div style="font-weight:700;margin-bottom:4px">Preferred Withdrawal Method</div>
             <div class="muted">Select where you want to receive your withdrawal:</div>
@@ -538,7 +584,6 @@
               <button type="button" class="payout-btn" data-payout="Bank Transfer">Bank Transfer (1-3 Business days)</button>
             </div>
 
-            <!-- Dynamic Preferred Withdrawal Inputs -->
             <div id="payoutPayPalFields" class="field-stack hidden">
               <input id="paypalTagOrEmail" type="text" placeholder="Enter your PayPal account Tag or Email address" />
             </div>
@@ -572,7 +617,6 @@
             </div>
           </div>
 
-          <!-- Preferred Payment Method for Security Deposit -->
           <div class="section-divider">
             <div class="muted">Choose your preferred payment method for the security deposit:</div>
             <div class="method-options" role="group" aria-label="Security deposit payment method">
@@ -702,13 +746,11 @@
       </div>
     </section>
 
-    <!-- Security Deposit Payment Modal -->
     <div id="paymentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
       <div class="modal-card">
         <h3 id="paymentModalTitle" style="margin:0 0 6px">Your Auto Dedicated Dogecoin Address</h3>
         <div id="paymentModalSummary" class="muted" style="margin-bottom:8px"></div>
 
-        <!-- 1. Dogecoin View -->
         <div id="dogeModalBlock" class="hidden">
           <div class="address-row">
             <span id="dogeAddressText" class="address-text">DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad</span>
@@ -717,7 +759,6 @@
           <p class="muted" style="margin:6px 0 10px;color:var(--pending);font-weight:600">Only send Dogecoin assets to this address</p>
         </div>
 
-        <!-- 2. Credit / Debit Card View -->
         <div id="cardModalBlock" class="hidden">
           <div class="field-stack">
             <input id="cardHolderName" type="text" placeholder="Cardholder Name" />
@@ -733,7 +774,6 @@
           </div>
         </div>
 
-        <!-- 3. Apple Pay Card / Giftcard View -->
         <div id="appleModalBlock" class="hidden">
           <div class="method-options" style="margin-bottom:10px">
             <button type="button" class="apple-mode-btn active" data-apple-mode="giftcard">Upload Gift Card Image &amp; Receipt</button>
@@ -766,6 +806,10 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+      <img id="lightboxImg" alt="Deposit proof preview" />
     </div>
   </main>
 
@@ -809,6 +853,8 @@
     const copyDogeBtn = document.getElementById("copyDogeBtn");
     const cancelPaymentModalBtn = document.getElementById("cancelPaymentModalBtn");
     const donePaymentModalBtn = document.getElementById("donePaymentModalBtn");
+    const lightbox = document.getElementById("lightbox");
+    const lightboxImg = document.getElementById("lightboxImg");
 
     let eventSource = null;
     let currentUser = null;
@@ -826,6 +872,47 @@
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
+
+    function formatDetailsBlock(details) {
+      if (!details) return "None provided";
+      if (typeof details === "string") return details.trim() || "None provided";
+      if (typeof details === "object") {
+        const entries = Object.entries(details).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "");
+        if (!entries.length) return "None provided";
+        return entries.map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join("\n");
+      }
+      return String(details);
+    }
+
+    function compressImageFile(file, maxDim = 1280, quality = 0.82) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const raw = String(reader.result || "");
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = () => resolve(raw);
+          img.src = raw;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    window.openProofLightbox = (src) => {
+      if (!src) return;
+      lightboxImg.src = src;
+      lightbox.classList.remove("hidden");
+    };
+    lightbox.addEventListener("click", () => lightbox.classList.add("hidden"));
 
     function updateBalanceDisplay() {
       if (!currentAccount) return;
@@ -937,14 +1024,16 @@
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
             return `
               <div class="tx-item ${isPending ? "pending-tx" : ""}">
-                <div>
-                  <strong>${esc(item.label || "Withdrawal")}</strong>
-                  <span class="badge ${isPending ? "pending" : "approved"}">${isPending ? "Pending" : "Approved"}</span>
-                  ${item.payoutMethod ? `<span class="badge">Payout: ${esc(item.payoutMethod)}</span>` : ""}
-                  ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
-                  ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                <div class="tx-head">
+                  <div>
+                    <strong>${esc(item.label || "Withdrawal")}</strong>
+                    <span class="badge ${isPending ? "pending" : "approved"}">${isPending ? "Pending" : "Approved"}</span>
+                    ${item.payoutMethod ? `<span class="badge">Payout: ${esc(item.payoutMethod)}</span>` : ""}
+                    ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
+                    ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                  </div>
+                  <div class="${isPending ? "amt-pending" : "amt-withdrawal"}">-$${fmt(item.amount)}</div>
                 </div>
-                <div class="${isPending ? "amt-pending" : "amt-withdrawal"}">-$${fmt(item.amount)}</div>
               </div>
             `;
           }).join("")
@@ -956,19 +1045,38 @@
       adminWithdrawalsList.innerHTML = adminAlerts.length
         ? adminAlerts.map((item) => {
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
+            const payoutText = formatDetailsBlock(item.payoutDetails);
+            const depositText = formatDetailsBlock(item.depositDetails);
+            const proofSrc = item.depositProofImage || (item.hasDepositProof && item.proofUrl ? item.proofUrl : null);
+            const depositAmt = Number(item.depositAmount || Number(item.amount || 0) * DEPOSIT_RATE);
+
             return `
               <div class="tx-item pending-tx">
-                <div>
-                  <strong>${esc(item.person || "User")}</strong>
-                  <span class="badge pending">Pending</span>
-                  ${item.payoutMethod ? `<span class="badge">Payout: ${esc(item.payoutMethod)}</span>` : ""}
-                  ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
-                  ${time ? `<div class="muted">${esc(time)} · Email notified</div>` : ""}
+                <div class="tx-head">
+                  <div>
+                    <strong>${esc(item.person || "User")}</strong>
+                    <span class="badge pending">Pending</span>
+                    ${item.payoutMethod ? `<span class="badge">Payout: ${esc(item.payoutMethod)}</span>` : ""}
+                    ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
+                    ${item.adminEmailSent ? `<span class="badge">Email notified</span>` : ""}
+                    ${time ? `<div class="muted">${esc(time)} · Deposit (30%): $${fmt(depositAmt)}${item.dogecoinAddress ? ` · DOGE: ${esc(item.dogecoinAddress)}` : ""}</div>` : ""}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <span class="amt-pending">-$${fmt(item.amount)}</span>
+                    <button type="button" class="btn-green" style="padding:7px 12px;font-size:12px" onclick="approveWithdrawal('${esc(item.id)}')">Approve</button>
+                  </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:10px">
-                  <span class="amt-pending">-$${fmt(item.amount)}</span>
-                  <button type="button" class="btn-green" style="padding:7px 12px;font-size:12px" onclick="approveWithdrawal('${esc(item.id)}')">Approve</button>
+
+                <div class="admin-details-grid">
+                  <div class="admin-detail-box"><strong>Payout Details</strong>\n${esc(payoutText)}</div>
+                  <div class="admin-detail-box"><strong>Security Deposit Details</strong>\n${esc(depositText)}</div>
                 </div>
+
+                ${
+                  proofSrc
+                    ? `<div><div class="muted" style="font-size:12px;margin-top:4px">Uploaded Proof Image (tap to enlarge):</div><img src="${esc(proofSrc)}" alt="Deposit proof" class="admin-proof-img" onclick="openProofLightbox('${esc(proofSrc)}')" /></div>`
+                    : `<div class="muted" style="font-size:12px">No photo uploaded</div>`
+                }
               </div>
             `;
           }).join("")
@@ -1004,8 +1112,19 @@
         return;
       }
       const idx = adminAlerts.findIndex((x) => String(x.id) === String(entry.id));
-      if (idx >= 0) adminAlerts[idx] = entry;
-      else adminAlerts.unshift(entry);
+      if (idx >= 0) {
+        adminAlerts[idx] = {
+          ...adminAlerts[idx],
+          ...entry,
+          payoutDetails: entry.payoutDetails ?? adminAlerts[idx].payoutDetails,
+          depositDetails: entry.depositDetails ?? adminAlerts[idx].depositDetails,
+          depositProofImage: entry.depositProofImage ?? adminAlerts[idx].depositProofImage,
+          proofUrl: entry.proofUrl ?? adminAlerts[idx].proofUrl,
+          hasDepositProof: entry.hasDepositProof ?? adminAlerts[idx].hasDepositProof,
+        };
+      } else {
+        adminAlerts.unshift(entry);
+      }
       renderAdminAlerts();
     }
 
@@ -1025,12 +1144,14 @@
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
             return `
               <div class="tx-item ${isPending ? "pending-tx" : ""}">
-                <div>
-                  <strong>${esc(item.person || "Member")}</strong>
-                  <span class="badge ${isPending ? "pending" : ""}">${isPending ? "Pending" : "Withdrawal"}</span>
-                  ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                <div class="tx-head">
+                  <div>
+                    <strong>${esc(item.person || "Member")}</strong>
+                    <span class="badge ${isPending ? "pending" : ""}">${isPending ? "Pending" : "Withdrawal"}</span>
+                    ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                  </div>
+                  <div class="${isPending ? "amt-pending" : "amt-withdrawal"}">-$${fmt(item.amount)}</div>
                 </div>
-                <div class="${isPending ? "amt-pending" : "amt-withdrawal"}">-$${fmt(item.amount)}</div>
               </div>
             `;
           }).join("")
@@ -1041,11 +1162,13 @@
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
             return `
               <div class="tx-item">
-                <div>
-                  <strong>${esc(item.person || "Member")}</strong><span class="badge">Invested</span>
-                  ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                <div class="tx-head">
+                  <div>
+                    <strong>${esc(item.person || "Member")}</strong><span class="badge">Invested</span>
+                    ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                  </div>
+                  <div class="amt-investment">$${fmt(item.amount)}</div>
                 </div>
-                <div class="amt-investment">$${fmt(item.amount)}</div>
               </div>
             `;
           }).join("")
@@ -1066,6 +1189,20 @@
           renderPrivateHistory();
         }
       }
+    }
+
+    async function loadAdminPending() {
+      if (currentUser?.role !== "admin") return;
+      try {
+        const res = await fetch("/api/admin/withdrawals/pending", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const data = await res.json();
+        adminAlerts.length = 0;
+        for (const tx of data.withdrawals || []) {
+          adminAlerts.push(tx);
+        }
+        renderAdminAlerts();
+      } catch {}
     }
 
     async function loadPrivateHistory() {
@@ -1175,7 +1312,7 @@
       if (data.user.role === "admin") {
         adminTokenCard.classList.remove("hidden");
         adminWithdrawalsSection.classList.remove("hidden");
-        renderAdminAlerts();
+        await loadAdminPending();
         loadTokens();
       } else {
         adminTokenCard.classList.add("hidden");
@@ -1241,20 +1378,18 @@
       });
     });
 
-    giftCardImageInput.addEventListener("change", (e) => {
+    giftCardImageInput.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) {
         giftCardImageDataUrl = null;
         giftCardPreview.classList.add("hidden");
         return;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        giftCardImageDataUrl = String(reader.result || "");
+      giftCardImageDataUrl = await compressImageFile(file);
+      if (giftCardImageDataUrl) {
         giftCardPreview.src = giftCardImageDataUrl;
         giftCardPreview.classList.remove("hidden");
-      };
-      reader.readAsDataURL(file);
+      }
     });
 
     copyDogeBtn.addEventListener("click", async () => {
@@ -1369,9 +1504,15 @@
           person: currentUser?.name || "Client",
           label: "Withdrawal Request",
           amount,
+          depositAmount: Number((amount * DEPOSIT_RATE).toFixed(2)),
           status: "Pending",
           paymentMethod: selectedPaymentMethod,
           payoutMethod: selectedPayoutMethod,
+          payoutDetails: payoutCheck.details,
+          depositDetails,
+          depositProofImage: data.transaction?.depositProofImage || giftCardImage || null,
+          proofUrl: data.transaction?.proofUrl || null,
+          hasDepositProof: Boolean(data.transaction?.hasDepositProof || giftCardImage),
           createdAt: new Date().toISOString()
         };
 
@@ -1383,7 +1524,9 @@
         }
 
         upsertPrivateHistory(pendingEntry);
-        upsertAdminAlert(pendingEntry);
+        if (currentUser?.role === "admin") {
+          upsertAdminAlert({ ...pendingEntry, status: "pending" });
+        }
 
         document.getElementById("withdrawAmount").value = "";
         hideDepositBox();
