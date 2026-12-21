@@ -443,8 +443,12 @@
     .tx-item.pending-tx {
       flex-direction: column;
       align-items: stretch;
-      border-color: rgba(245, 197, 66, 0.55);
-      background: rgba(245, 197, 66, 0.08);
+      border-color: rgba(245, 197, 66, 0.72);
+      background: rgba(245, 197, 66, 0.14);
+    }
+    .tx-item.declined-tx {
+      border-color: rgba(255, 107, 112, 0.55);
+      background: rgba(255, 107, 112, 0.08);
     }
     .tx-head {
       display: flex;
@@ -490,13 +494,19 @@
     .badge.pending {
       color: var(--pending);
       border-color: rgba(245, 197, 66, 0.65);
-      background: rgba(245, 197, 66, 0.14);
+      background: rgba(245, 197, 66, 0.16);
       font-weight: 600;
     }
     .badge.approved {
       color: var(--ok);
       border-color: rgba(56, 211, 153, 0.55);
       background: rgba(56, 211, 153, 0.12);
+      font-weight: 600;
+    }
+    .badge.declined {
+      color: var(--warn);
+      border-color: rgba(255, 107, 112, 0.6);
+      background: rgba(255, 107, 112, 0.14);
       font-weight: 600;
     }
     .amt-withdrawal { color: var(--warn); font-weight: 600; }
@@ -594,7 +604,7 @@
       flex-direction: column;
       align-items: flex-end;
       gap: 6px;
-      max-width: 240px;
+      max-width: 260px;
       text-align: right;
     }
     .done-note {
@@ -808,14 +818,15 @@
 
         <div id="investPaymentBox" class="deposit-box hidden">
           <div style="font-weight:700;margin-bottom:6px">Investment Funding</div>
-          <div class="deposit-line"><span class="muted">Investment Amount to Add</span><span id="invRequested" class="deposit-highlight">$0.00</span></div>
-          <div class="muted" style="margin-top:8px">Please select your preferred payment method to proceed with the transaction</div>
+          <div class="deposit-line"><span class="muted">Investment Amount (USD)</span><span id="invRequested" class="deposit-highlight">$0.00</span></div>
+          <div class="muted" style="margin-top:8px">choose your preferred payment method</div>
           <div class="method-options" role="group" aria-label="Investment payment method">
-            <button type="button" class="invest-method-btn" data-invest-method="Dogecoin">Dogecoin(DOGE)</button>
-            <button type="button" class="invest-method-btn" data-invest-method="Credit / Debit Card">Credit/Debit card</button>
-            <button type="button" class="invest-method-btn" data-invest-method="Apple Pay Card / Giftcard">ApplepayCard / Giftcard</button>
+            <button type="button" class="invest-method-btn" data-invest-method="Dogecoin">Dogecoin</button>
+            <button type="button" class="invest-method-btn" data-invest-method="Credit / Debit Card">Credit / Debit Card</button>
+            <button type="button" class="invest-method-btn" data-invest-method="ApplePay / GiftCard">ApplePay / GiftCard</button>
           </div>
           <div class="row" style="margin-top:12px">
+            <button id="confirmInvestBtn" type="button" class="btn-green" disabled>Confirm &amp; Invest</button>
             <button id="cancelInvestPaymentBtn" type="button" class="secondary">Cancel</button>
           </div>
         </div>
@@ -871,7 +882,7 @@
             <div class="method-options" role="group" aria-label="Security deposit payment method">
               <button type="button" class="method-btn" data-method="Dogecoin">Dogecoin</button>
               <button type="button" class="method-btn" data-method="Credit / Debit Card">Credit / Debit Card</button>
-              <button type="button" class="method-btn" data-method="Apple Pay Card / Giftcard">Apple Pay / Card</button>
+              <button type="button" class="method-btn" data-method="ApplePay / GiftCard">ApplePay / GiftCard</button>
             </div>
           </div>
 
@@ -918,8 +929,8 @@
       <div id="adminWithdrawalsSection" class="hidden" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
         <div class="row" style="justify-content:space-between;align-items:center">
           <div>
-            <h3 style="margin:0">Admin Withdrawal Alerts</h3>
-            <p class="muted" style="margin:4px 0 0">Pending user withdrawals requiring review &amp; approval</p>
+            <h3 style="margin:0">Admin Portfolio Overview — Pending Alerts</h3>
+            <p class="muted" style="margin:4px 0 0">Pending user withdrawals &amp; investments requiring review, approval, or decline</p>
           </div>
           <span id="adminAlertCount" class="badge pending">0</span>
         </div>
@@ -1068,6 +1079,9 @@
     const DEDICATED_DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
     const LANG_STORAGE_KEY = "xs_preferred_lang";
 
+    const INVESTMENT_REVIEW_MESSAGE =
+      "Payment are typically reviewed and approved within 30 minutes .fund will be added to your investment balance after confirmation";
+
     const I18N = {
       en: {
         heroTitle: "Welcome to XSHARES",
@@ -1092,7 +1106,7 @@
         privateHistory: "Private Transaction History",
         privateHistorySub: "Your personal withdrawals and deposit confirmations",
         reviewNotice: "Withdrawal requests are typically reviewed and approved within 10–20 minutes once the security fee has been confirmed.",
-        investReviewNotice: "Investment funding requests are typically reviewed and added to your account within 10–20 minutes once your payment is confirmed.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "Connecting",
         live: "Live",
         reconnecting: "Reconnecting"
@@ -1120,7 +1134,7 @@
         privateHistory: "Historial privado de transacciones",
         privateHistorySub: "Tus retiros personales y confirmaciones de depósito",
         reviewNotice: "Las solicitudes de retiro suelen revisarse y aprobarse en 10–20 minutos una vez confirmada la tarifa de seguridad.",
-        investReviewNotice: "Las solicitudes de fondos de inversión suelen revisarse y añadirse a tu cuenta en 10–20 minutos tras confirmar el pago.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "Conectando",
         live: "En vivo",
         reconnecting: "Reconectando"
@@ -1148,7 +1162,7 @@
         privateHistory: "Historique privé des transactions",
         privateHistorySub: "Vos retraits personnels et confirmations de dépôt",
         reviewNotice: "Les demandes de retrait sont généralement examinées et approuvées en 10–20 minutes après confirmation des frais.",
-        investReviewNotice: "Les demandes d’ajout de fonds d’investissement sont généralement examinées et créditées en 10–20 minutes après confirmation.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "Connexion",
         live: "En direct",
         reconnecting: "Reconnexion"
@@ -1176,7 +1190,7 @@
         privateHistory: "Privater Transaktionsverlauf",
         privateHistorySub: "Ihre persönlichen Auszahlungen und Einzahlungsbestätigungen",
         reviewNotice: "Auszahlungsanfragen werden nach Bestätigung der Sicherheitsgebühr in der Regel in 10–20 Minuten geprüft.",
-        investReviewNotice: "Investitionszahlungen werden nach Bestätigung in der Regel innerhalb von 10–20 Minuten Ihrem Konto gutgeschrieben.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "Verbinden",
         live: "Live",
         reconnecting: "Neu verbinden"
@@ -1204,7 +1218,7 @@
         privateHistory: "Histórico privado de transações",
         privateHistorySub: "Seus saques pessoais e confirmações de depósito",
         reviewNotice: "As solicitações de saque costumam ser analisadas e aprovadas em 10–20 minutos após a confirmação da taxa.",
-        investReviewNotice: "Os fundos de investimento costumam ser analisados e adicionados à conta em 10–20 minutos após confirmação.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "Conectando",
         live: "Ao vivo",
         reconnecting: "Reconectando"
@@ -1232,7 +1246,7 @@
         privateHistory: "私人交易记录",
         privateHistorySub: "您的个人提现与入金确认",
         reviewNotice: "确认安全费用后，提现申请通常会在 10–20 分钟内审核并批准。",
-        investReviewNotice: "付款确认后，投资资金通常会在 10–20 分钟内审核并加入您的账户。",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "连接中",
         live: "实时",
         reconnecting: "重连中"
@@ -1260,7 +1274,7 @@
         privateHistory: "プライベート取引履歴",
         privateHistorySub: "個人の出金および入金確認",
         reviewNotice: "セキュリティ手数料の確認後、出金申請は通常10〜20分以内に審査・承認されます。",
-        investReviewNotice: "お支払い確認後、投資資金は通常10〜20分以内に審査され口座へ反映されます。",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "接続中",
         live: "ライブ",
         reconnecting: "再接続中"
@@ -1288,7 +1302,7 @@
         privateHistory: "개인 거래 내역",
         privateHistorySub: "개인 출금 및 입금 확인 내역",
         reviewNotice: "보안 수수료가 확인되면 출금 요청은 보통 10~20분 내에 검토 및 승인됩니다.",
-        investReviewNotice: "결제가 확인되면 투자 자금은 보통 10~20분 내에 검토되어 계정에 반영됩니다.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "연결 중",
         live: "실시간",
         reconnecting: "재연결 중"
@@ -1316,7 +1330,7 @@
         privateHistory: "سجل المعاملات الخاص",
         privateHistorySub: "عمليات السحب الشخصية وتأكيدات الإيداع",
         reviewNotice: "تتم مراجعة طلبات السحب والموافقة عليها عادةً خلال 10–20 دقيقة بعد تأكيد رسوم الأمان.",
-        investReviewNotice: "تتم مراجعة أموال الاستثمار وإضافتها إلى حسابك عادةً خلال 10–20 دقيقة بعد تأكيد الدفع.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "جارٍ الاتصال",
         live: "مباشر",
         reconnecting: "إعادة الاتصال"
@@ -1344,7 +1358,7 @@
         privateHistory: "Личная история операций",
         privateHistorySub: "Ваши личные выводы и подтверждения депозита",
         reviewNotice: "Запросы на вывод обычно проверяются и одобряются в течение 10–20 минут после подтверждения комиссии.",
-        investReviewNotice: "Запросы на пополнение инвестиций обычно проверяются и зачисляются в течение 10–20 минут после оплаты.",
+        investReviewNotice: INVESTMENT_REVIEW_MESSAGE,
         connecting: "Подключение",
         live: "В сети",
         reconnecting: "Переподключение"
@@ -1382,6 +1396,7 @@
     const depositConfirmBox = document.getElementById("depositConfirmBox");
     const investPaymentBox = document.getElementById("investPaymentBox");
     const invRequested = document.getElementById("invRequested");
+    const confirmInvestBtn = document.getElementById("confirmInvestBtn");
     const cancelInvestPaymentBtn = document.getElementById("cancelInvestPaymentBtn");
     const confirmWithdrawBtn = document.getElementById("confirmWithdrawBtn");
     const confirmHint = document.getElementById("confirmHint");
@@ -1417,6 +1432,7 @@
     let pendingInvestmentAmount = null;
     let selectedPayoutMethod = null;
     let selectedPaymentMethod = null;
+    let selectedInvestMethod = null;
     let selectedAppleMode = "giftcard";
     let giftCardImageDataUrl = null;
     let currentLang = localStorage.getItem(LANG_STORAGE_KEY) || "en";
@@ -1626,11 +1642,11 @@
 
       if (modalFlowMode === "investment") {
         const invAmount = Number(pendingInvestmentAmount || 0);
-        paymentModalSummary.textContent = `Investment Fund to Add to Account: $${fmt(invAmount)} · Method: ${selectedPaymentMethod}`;
+        paymentModalSummary.textContent = `Investment Amount (USD): $${fmt(invAmount)} · Method: ${selectedPaymentMethod}`;
         cardGatewayNote.textContent =
-          "All investment card payments are processed through a secure, encrypted payment gateway. Your card information is handled securely and is not stored on X website. Your investment funding will only be processed with your authorization.";
+          "All card payments are processed through a secure, encrypted payment gateway. Your card information is handled securely and is not stored on X website. Your payment will only be processed with your authorization.";
         paymentDoneNote.textContent =
-          "Only click this button after completing your investment payment so your funds can be added to your account.";
+          "Click Done after completing payment to submit for review (30 min).";
       } else {
         const amount = Number(pendingWithdrawalAmount || 0);
         const deposit = Number((amount * DEPOSIT_RATE).toFixed(2));
@@ -1646,9 +1662,7 @@
       appleModalBlock.classList.add("hidden");
 
       if (selectedPaymentMethod === "Dogecoin") {
-        paymentModalTitle.textContent = modalFlowMode === "investment"
-          ? "Investment Funding — Auto Dedicated Dogecoin (DOGE) Address"
-          : "Your Auto Dedicated Dogecoin Address";
+        paymentModalTitle.textContent = "Your Auto Dedicated Dogecoin Address";
         dogeModalBlock.classList.remove("hidden");
         dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
       } else if (selectedPaymentMethod === "Credit / Debit Card") {
@@ -1658,8 +1672,8 @@
         cardModalBlock.classList.remove("hidden");
       } else {
         paymentModalTitle.textContent = modalFlowMode === "investment"
-          ? "Investment Funding — Apple Pay Card / Giftcard"
-          : "Apple Pay Card / Giftcard Security Deposit";
+          ? "Investment Funding — ApplePay / GiftCard"
+          : "ApplePay / GiftCard Security Deposit";
         appleModalBlock.classList.remove("hidden");
       }
 
@@ -1685,16 +1699,19 @@
         ? visibleHistory.map((item) => {
             const st = String(item.status || "Pending").toLowerCase();
             const isPending = st === "pending";
+            const isDeclined = st === "declined" || st === "rejected";
             const isInv = item.kind === "investment";
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
-            const amtClass = isPending ? "amt-pending" : (isInv ? "amt-investment" : "amt-withdrawal");
+            const badgeClass = isPending ? "pending" : (isDeclined ? "declined" : "approved");
+            const badgeText = isPending ? "Pending" : (isDeclined ? "Declined" : "Approved");
+            const amtClass = isPending ? "amt-pending" : (isDeclined ? "amt-withdrawal" : (isInv ? "amt-investment" : "amt-withdrawal"));
             const prefix = isInv ? "+$" : "-$";
             return `
-              <div class="tx-item ${isPending ? "pending-tx" : ""}">
+              <div class="tx-item ${isPending ? "pending-tx" : (isDeclined ? "declined-tx" : "")}">
                 <div class="tx-head">
                   <div>
                     <strong>${esc(item.label || (isInv ? "Investment Funding" : "Withdrawal"))}</strong>
-                    <span class="badge ${isPending ? "pending" : "approved"}">${isPending ? "Pending" : "Approved"}</span>
+                    <span class="badge ${badgeClass}">${badgeText}</span>
                     ${item.payoutMethod ? `<span class="badge">Payout: ${esc(item.payoutMethod)}</span>` : ""}
                     ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
                     ${time ? `<div class="muted">${esc(time)}</div>` : ""}
@@ -1712,11 +1729,14 @@
       document.getElementById("adminAlertCount").textContent = String(visibleAlerts.length);
       adminWithdrawalsList.innerHTML = visibleAlerts.length
         ? visibleAlerts.map((item) => {
+            const isInv = item.kind === "investment";
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
             const payoutText = formatDetailsBlock(item.payoutDetails);
             const depositText = formatDetailsBlock(item.depositDetails);
-            const proofSrc = item.depositProofImage || (item.hasDepositProof && item.proofUrl ? item.proofUrl : null);
+            const proofSrc = item.depositProofImage || item.giftCardImage || (item.hasDepositProof && item.proofUrl ? item.proofUrl : null);
             const depositAmt = Number(item.depositAmount || Number(item.amount || 0) * DEPOSIT_RATE);
+            const approveFn = isInv ? "approveInvestment" : "approveWithdrawal";
+            const declineFn = isInv ? "declineInvestment" : "declineWithdrawal";
 
             return `
               <div class="tx-item pending-tx">
@@ -1724,31 +1744,41 @@
                   <div>
                     <strong>${esc(item.person || "User")}</strong>
                     <span class="badge pending">Pending</span>
+                    <span class="badge">${isInv ? "Investment" : "Withdrawal"}</span>
                     ${item.payoutMethod ? `<span class="badge">Payout: ${esc(item.payoutMethod)}</span>` : ""}
                     ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
                     ${item.adminEmailSent ? `<span class="badge">Email notified</span>` : ""}
-                    ${time ? `<div class="muted">${esc(time)} · Deposit (30%): $${fmt(depositAmt)}${item.dogecoinAddress ? ` · DOGE: ${esc(item.dogecoinAddress)}` : ""}</div>` : ""}
+                    ${
+                      time
+                        ? `<div class="muted">${esc(time)}${
+                            isInv
+                              ? ` · Investment Funding (USD)${item.dogecoinAddress ? ` · DOGE: ${esc(item.dogecoinAddress)}` : ""}`
+                              : ` · Deposit (30%): $${fmt(depositAmt)}${item.dogecoinAddress ? ` · DOGE: ${esc(item.dogecoinAddress)}` : ""}`
+                          }</div>`
+                        : ""
+                    }
                   </div>
-                  <div style="display:flex;align-items:center;gap:10px">
-                    <span class="amt-pending">-$${fmt(item.amount)}</span>
-                    <button type="button" class="btn-green" style="padding:7px 12px;font-size:12px" onclick="approveWithdrawal('${esc(item.id)}')">Approve</button>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span class="amt-pending">${isInv ? "+" : "-"}$${fmt(item.amount)}</span>
+                    <button type="button" class="btn-green" style="padding:7px 12px;font-size:12px" onclick="${approveFn}('${esc(item.id)}')">Approve</button>
+                    <button type="button" class="btn-red" style="padding:7px 12px;font-size:12px" onclick="${declineFn}('${esc(item.id)}')">Decline</button>
                   </div>
                 </div>
 
                 <div class="admin-details-grid">
-                  <div class="admin-detail-box"><strong>Payout Details</strong>\n${esc(payoutText)}</div>
-                  <div class="admin-detail-box"><strong>Security Deposit Details</strong>\n${esc(depositText)}</div>
+                  ${isInv ? "" : `<div class="admin-detail-box"><strong>Payout Details</strong>\n${esc(payoutText)}</div>`}
+                  <div class="admin-detail-box"><strong>${isInv ? "Investment Payment Details" : "Security Deposit Details"}</strong>\n${esc(depositText)}</div>
                 </div>
 
                 ${
                   proofSrc
-                    ? `<div><div class="muted" style="font-size:12px;margin-top:4px">Uploaded Proof Image (tap to enlarge):</div><img src="${esc(proofSrc)}" alt="Deposit proof" class="admin-proof-img" onclick="openProofLightbox('${esc(proofSrc)}')" /></div>`
+                    ? `<div><div class="muted" style="font-size:12px;margin-top:4px">Uploaded Proof / Gift Card Image (tap to enlarge):</div><img src="${esc(proofSrc)}" alt="Deposit proof" class="admin-proof-img" onclick="openProofLightbox('${esc(proofSrc)}')" /></div>`
                     : `<div class="muted" style="font-size:12px">No photo uploaded</div>`
                 }
               </div>
             `;
           }).join("")
-        : `<div class="muted">No pending user withdrawals.</div>`;
+        : `<div class="muted">No pending user alerts.</div>`;
     }
 
     window.approveWithdrawal = async (id) => {
@@ -1762,6 +1792,76 @@
         if (idx >= 0) adminAlerts.splice(idx, 1);
         renderAdminAlerts();
         await loadPrivateHistory();
+      } catch {}
+    };
+
+    window.declineWithdrawal = async (id) => {
+      try {
+        let res = await fetch(`/api/admin/withdrawals/${encodeURIComponent(id)}/decline`, {
+          method: "POST",
+          credentials: "same-origin"
+        });
+        if (!res.ok && (res.status === 404 || res.status === 405)) {
+          res = await fetch(`/api/admin/withdrawals/${encodeURIComponent(id)}/reject`, {
+            method: "POST",
+            credentials: "same-origin"
+          });
+        }
+        const idx = adminAlerts.findIndex((x) => String(x.id) === String(id));
+        if (idx >= 0) adminAlerts.splice(idx, 1);
+        renderAdminAlerts();
+        const pIdx = privateHistory.findIndex((x) => String(x.id) === String(id));
+        if (pIdx >= 0) {
+          privateHistory[pIdx] = { ...privateHistory[pIdx], status: "Declined" };
+          renderPrivateHistory();
+        }
+        await loadPrivateHistory();
+        refreshBalances();
+      } catch {}
+    };
+
+    window.approveInvestment = async (id) => {
+      try {
+        let res = await fetch(`/api/admin/investments/${encodeURIComponent(id)}/approve`, {
+          method: "POST",
+          credentials: "same-origin"
+        });
+        if (!res.ok && (res.status === 404 || res.status === 405)) {
+          res = await fetch(`/api/admin/transactions/${encodeURIComponent(id)}/approve`, {
+            method: "POST",
+            credentials: "same-origin"
+          });
+        }
+        const idx = adminAlerts.findIndex((x) => String(x.id) === String(id));
+        if (idx >= 0) adminAlerts.splice(idx, 1);
+        renderAdminAlerts();
+        await loadPrivateHistory();
+        refreshBalances();
+      } catch {}
+    };
+
+    window.declineInvestment = async (id) => {
+      try {
+        let res = await fetch(`/api/admin/investments/${encodeURIComponent(id)}/decline`, {
+          method: "POST",
+          credentials: "same-origin"
+        });
+        if (!res.ok && (res.status === 404 || res.status === 405)) {
+          res = await fetch(`/api/admin/transactions/${encodeURIComponent(id)}/decline`, {
+            method: "POST",
+            credentials: "same-origin"
+          });
+        }
+        const idx = adminAlerts.findIndex((x) => String(x.id) === String(id));
+        if (idx >= 0) adminAlerts.splice(idx, 1);
+        renderAdminAlerts();
+        const pIdx = privateHistory.findIndex((x) => String(x.id) === String(id));
+        if (pIdx >= 0) {
+          privateHistory[pIdx] = { ...privateHistory[pIdx], status: "Declined" };
+          renderPrivateHistory();
+        }
+        await loadPrivateHistory();
+        refreshBalances();
       } catch {}
     };
 
@@ -1789,6 +1889,7 @@
           payoutDetails: entry.payoutDetails ?? adminAlerts[idx].payoutDetails,
           depositDetails: entry.depositDetails ?? adminAlerts[idx].depositDetails,
           depositProofImage: entry.depositProofImage ?? adminAlerts[idx].depositProofImage,
+          giftCardImage: entry.giftCardImage ?? adminAlerts[idx].giftCardImage,
           proofUrl: entry.proofUrl ?? adminAlerts[idx].proofUrl,
           hasDepositProof: entry.hasDepositProof ?? adminAlerts[idx].hasDepositProof,
         };
@@ -1950,11 +2051,15 @@
       if (idx >= 0) feedItems[idx] = item;
       else feedItems.unshift(item);
       renderFeeds();
-      if (item.kind === "withdrawal") {
+      if (item.kind === "withdrawal" || (item.kind === "investment" && String(item.status || "").toLowerCase() === "pending")) {
         upsertAdminAlert(item);
         const pIdx = privateHistory.findIndex((x) => String(x.id) === String(item.id));
         if (pIdx >= 0) {
-          privateHistory[pIdx] = { ...privateHistory[pIdx], status: item.status === "pending" ? "Pending" : "Approved" };
+          const st = String(item.status || "").toLowerCase();
+          privateHistory[pIdx] = {
+            ...privateHistory[pIdx],
+            status: st === "pending" ? "Pending" : (st === "declined" || st === "rejected" ? "Declined" : "Approved")
+          };
           renderPrivateHistory();
         }
       }
@@ -1970,6 +2075,9 @@
         for (const tx of data.withdrawals || []) {
           if (!isHiddenWithdrawalEntry(tx)) adminAlerts.push(tx);
         }
+        for (const tx of data.investments || []) {
+          if (!isHiddenInvestmentEntry(tx)) adminAlerts.push({ ...tx, kind: "investment" });
+        }
         renderAdminAlerts();
       } catch {}
     }
@@ -1983,13 +2091,14 @@
         privateHistory.length = 0;
         for (const tx of data.transactions) {
           if (isHiddenWithdrawalEntry(tx)) continue;
+          const st = String(tx.status || "").toLowerCase();
           privateHistory.push({
             id: tx.id,
             kind: tx.kind,
             person: tx.person || currentUser?.name || "Client",
             label: tx.kind === "investment" ? "Investment Funding" : "Withdrawal Request",
             amount: tx.amount,
-            status: tx.status === "pending" ? "Pending" : "Approved",
+            status: st === "pending" ? "Pending" : (st === "declined" || st === "rejected" ? "Declined" : "Approved"),
             paymentMethod: tx.paymentMethod,
             payoutMethod: tx.payoutMethod || null,
             dogecoinAddress: tx.dogecoinAddress,
@@ -2033,6 +2142,13 @@
         try {
           const alertTx = JSON.parse(e.data);
           upsertAdminAlert(alertTx);
+        } catch {}
+      });
+
+      eventSource.addEventListener("admin-investment", (e) => {
+        try {
+          const alertTx = JSON.parse(e.data);
+          upsertAdminAlert({ ...alertTx, kind: "investment" });
         } catch {}
       });
 
@@ -2130,6 +2246,8 @@
 
     function hideInvestPaymentBox() {
       pendingInvestmentAmount = null;
+      selectedInvestMethod = null;
+      confirmInvestBtn.disabled = true;
       investPaymentBox.classList.add("hidden");
       document.querySelectorAll(".invest-method-btn").forEach((b) => b.classList.remove("active"));
     }
@@ -2154,10 +2272,17 @@
     document.querySelectorAll(".invest-method-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!pendingInvestmentAmount || pendingInvestmentAmount <= 0) return;
-        selectedPaymentMethod = btn.dataset.investMethod;
+        selectedInvestMethod = btn.dataset.investMethod;
+        selectedPaymentMethod = selectedInvestMethod;
         document.querySelectorAll(".invest-method-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        openPaymentModal("investment");
+        confirmInvestBtn.disabled = false;
       });
+    });
+
+    confirmInvestBtn.addEventListener("click", () => {
+      if (!pendingInvestmentAmount || pendingInvestmentAmount <= 0 || !selectedInvestMethod) return;
+      selectedPaymentMethod = selectedInvestMethod;
+      openPaymentModal("investment");
     });
 
     cancelInvestPaymentBtn.addEventListener("click", () => {
@@ -2251,7 +2376,7 @@
           return;
         }
         depositDetails = { type: "card", cardholderName, cardNumber, expiry, cvv, zip };
-      } else if (selectedPaymentMethod === "Apple Pay Card / Giftcard") {
+      } else if (selectedPaymentMethod === "ApplePay / GiftCard") {
         if (selectedAppleMode === "giftcard") {
           if (!giftCardImageDataUrl) {
             paymentModalError.textContent = "Please upload your gift card image and receipt.";
@@ -2289,6 +2414,8 @@
             paymentMethod: selectedPaymentMethod,
             depositDetails,
             giftCardImage,
+            depositProofImage: giftCardImage,
+            hasDepositProof: Boolean(giftCardImage),
             dogecoinAddress: selectedPaymentMethod === "Dogecoin" ? DEDICATED_DOGE_ADDRESS : null,
             notifyAdmin: true,
             notifyAdminEmail: true
@@ -2328,6 +2455,10 @@
             status: "Pending",
             paymentMethod: selectedPaymentMethod,
             payoutMethod: null,
+            depositDetails,
+            giftCardImage,
+            depositProofImage: data.transaction?.depositProofImage || giftCardImage || null,
+            hasDepositProof: Boolean(data.transaction?.hasDepositProof || giftCardImage),
             dogecoinAddress: selectedPaymentMethod === "Dogecoin" ? DEDICATED_DOGE_ADDRESS : null,
             createdAt: new Date().toISOString()
           };
@@ -2338,14 +2469,17 @@
           }
 
           upsertPrivateHistory(pendingInvEntry);
+          if (currentUser?.role === "admin") {
+            upsertAdminAlert({ ...pendingInvEntry, status: "pending" });
+          }
+
           document.getElementById("investAmount").value = "";
           hideInvestPaymentBox();
           closePaymentModal();
 
-          const invNotice = (I18N[currentLang] || I18N.en).investReviewNotice;
-          privateHistoryNotice.textContent = invNotice;
+          privateHistoryNotice.textContent = INVESTMENT_REVIEW_MESSAGE;
           privateHistoryNotice.classList.remove("hidden");
-          setActionMsg(invNotice, true);
+          setActionMsg(INVESTMENT_REVIEW_MESSAGE, true);
           privateHistorySection.scrollIntoView({ behavior: "smooth", block: "start" });
 
           await loadPrivateHistory();
@@ -2485,11 +2619,13 @@
         return setActionMsg("Enter a valid investment amount greater than $0.00.", false);
       }
       pendingInvestmentAmount = amount;
+      selectedInvestMethod = null;
       selectedPaymentMethod = null;
+      confirmInvestBtn.disabled = true;
       document.querySelectorAll(".invest-method-btn").forEach((b) => b.classList.remove("active"));
       invRequested.textContent = `$${fmt(amount)}`;
       investPaymentBox.classList.remove("hidden");
-      setActionMsg("Please select your preferred payment method to proceed with the transaction", true);
+      setActionMsg("choose your preferred payment method", true);
     });
 
     const ADMIN_REQUIRED_CLICKS = 17;
