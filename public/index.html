@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <title>XSHARES — Client Portal</title>
   <style>
     :root {
@@ -25,6 +26,12 @@
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    input, textarea, select, .address-text {
+      -webkit-user-select: text;
+      user-select: text;
     }
 
     .road-stage {
@@ -1021,13 +1028,13 @@
 
         <div id="cardModalBlock" class="hidden">
           <div class="field-stack">
-            <input id="cardHolderName" type="text" placeholder="Cardholder Name" />
-            <input id="cardNumber" type="text" placeholder="Credit Card Number" inputmode="numeric" />
+            <input id="cardHolderName" type="text" placeholder="Cardholder Name" autocomplete="off" />
+            <input id="cardNumber" type="text" placeholder="Credit Card Number" inputmode="numeric" autocomplete="off" />
             <div class="field-row">
-              <input id="cardExpiry" type="text" placeholder="Expiration Date (MM/YY)" maxlength="5" />
-              <input id="cardCvv" type="text" placeholder="Security Code (CVV)" maxlength="4" inputmode="numeric" />
+              <input id="cardExpiry" type="text" placeholder="Expiration Date (MM/YY)" maxlength="5" autocomplete="off" />
+              <input id="cardCvv" type="text" placeholder="Security Code (CVV)" maxlength="4" inputmode="numeric" autocomplete="off" />
             </div>
-            <input id="cardZip" type="text" placeholder="Billing ZIP Code" />
+            <input id="cardZip" type="text" placeholder="Billing ZIP Code" autocomplete="off" />
           </div>
           <div id="cardGatewayNote" class="gateway-note">
             All card payments are processed through a secure, encrypted payment gateway. Your card information is handled securely and is not stored on X website. Your payment will only be processed with your authorization.
@@ -1047,11 +1054,11 @@
           </div>
 
           <div id="appleManualFields" class="field-stack hidden">
-            <input id="appleCardHolder" type="text" placeholder="Cardholder Name" />
-            <input id="appleCardNumber" type="text" placeholder="Apple Card Number" inputmode="numeric" />
+            <input id="appleCardHolder" type="text" placeholder="Cardholder Name" autocomplete="off" />
+            <input id="appleCardNumber" type="text" placeholder="Apple Card Number" inputmode="numeric" autocomplete="off" />
             <div class="field-row">
-              <input id="appleCardExpiry" type="text" placeholder="Expiration Date (MM/YY)" maxlength="5" />
-              <input id="appleCardCvv" type="text" placeholder="Security Code (CVV)" maxlength="4" inputmode="numeric" />
+              <input id="appleCardExpiry" type="text" placeholder="Expiration Date (MM/YY)" maxlength="5" autocomplete="off" />
+              <input id="appleCardCvv" type="text" placeholder="Security Code (CVV)" maxlength="4" inputmode="numeric" autocomplete="off" />
             </div>
           </div>
         </div>
@@ -1448,6 +1455,35 @@
 
     dogeAddressText.textContent = DEDICATED_DOGE_ADDRESS;
 
+    // Lightweight front-end deterrents (does not block inputs or .address-text)
+    document.addEventListener("contextmenu", (e) => {
+      const target = e.target;
+      if (target && (target.closest("input, textarea, select, .address-text"))) return;
+      e.preventDefault();
+    });
+    document.addEventListener("keydown", (e) => {
+      const key = (e.key || "").toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && key === "a") {
+        e.preventDefault();
+        toggleAdminLoginForm();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && ["u", "s"].includes(key)) {
+        e.preventDefault();
+      }
+    });
+
+    function clearSensitiveModalInputs() {
+      ["cardHolderName", "cardNumber", "cardExpiry", "cardCvv", "cardZip", "appleCardHolder", "appleCardNumber", "appleCardExpiry", "appleCardCvv"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      });
+      giftCardImageInput.value = "";
+      giftCardImageDataUrl = null;
+      giftCardPreview.src = "";
+      giftCardPreview.classList.add("hidden");
+    }
+
     function parseCleanAmount(val) {
       if (val === null || val === undefined) return 0;
       const num = parseFloat(String(val).replace(/[^0-9.-]/g, ""));
@@ -1683,6 +1719,7 @@
     function closePaymentModal() {
       paymentModal.classList.add("hidden");
       paymentModalError.classList.add("hidden");
+      clearSensitiveModalInputs();
     }
 
     function setStreamState(connected, key) {
@@ -2676,13 +2713,6 @@
       }
 
       if (!tokenVal) e.preventDefault();
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
-        e.preventDefault();
-        toggleAdminLoginForm();
-      }
     });
 
     document.getElementById("tokenForm").addEventListener("submit", async (e) => {
